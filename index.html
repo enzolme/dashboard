@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dashboard</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dashboard">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0a0b">
+<style>
+@font-face{font-family:'Bricolage Grotesque';src:url(vendor/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap}
+@font-face{font-family:'Schibsted Grotesk';src:url(vendor/schibsted.woff2) format('woff2');font-weight:400 900;font-display:swap}
+html{-webkit-text-size-adjust:100%;background:#0a0a0b}
+body{margin:0;background:#0a0a0b;overscroll-behavior-y:none}
+a{color:#f4f4f5}a:hover{color:#ffd23f}
+button,input{font-family:inherit}
+button{transition:transform .25s cubic-bezier(.3,1.6,.5,1),background .35s,color .35s}
+button:active{transform:scale(.94)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.dock a{transition:transform .28s cubic-bezier(.3,1.6,.5,1)}
+.dock a:hover{transform:translateY(-8px) scale(1.18)}
+.dock a:hover+a,.dock a:has(+a:hover){transform:translateY(-3px) scale(1.06)}
+.cell:hover{transform:translateY(-3px)}
+.lift:hover{transform:translateY(-3px) rotate(-1deg)}
+@keyframes fall{from{transform:translate(0,-20px)}to{transform:translate(24px,300px)}}
+@keyframes rep{0%,100%{transform:translateY(12px)}45%,55%{transform:translateY(-12px)}}
+@keyframes twinkle{50%{opacity:.25}}
+.steps{min-width:0}
+@media (max-width:1000px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))!important}.tile{grid-column:span 6!important;grid-row:auto!important}.wide{grid-column:1/-1!important}}
+@media (max-width:640px){.orb{left:75%!important;top:-14px!important;transform:scale(.45)}.calopen{min-height:600px!important}.tile{grid-column:1/-1!important}.chip{font-size:0!important;height:7px;padding:0!important}.cell{min-height:62px!important;padding:6px!important}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+*{-webkit-tap-highlight-color:transparent}
+button{touch-action:manipulation}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<template id="tpl">
+<div ref="{{root}}" style="min-height: 100vh; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 14px) clamp(12px, 2vw, 28px) calc(env(safe-area-inset-bottom) + 40px); background: #0a0a0b; color: #f4f4f5; font-family: 'Schibsted Grotesk', system-ui, sans-serif; font-size: 15px; line-height: 1.4; overflow-x: hidden">
+<div style="max-width: 1440px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+
+<header style="position: relative; overflow: hidden; min-height: 250px; border-radius: 28px; background: {{sky.bg}}; color: {{sky.fg}}; transition: background 1.2s, color 1.2s; display: flex; flex-direction: column; justify-content: space-between; gap: 20px; padding: 28px clamp(18px, 3vw, 36px); box-sizing: border-box">
+<div aria-hidden="true" style="position: absolute; inset: 0; opacity: {{sky.stars}}; transition: opacity 1.2s">
+<sc-for list="{{stars}}" as="st" hint-placeholder-count="12"><span style="position: absolute; left: {{st.x}}; top: {{st.y}}; width: 4px; height: 4px; border-radius: 2px; background: #ffffff; animation: twinkle {{st.d}} infinite"></span></sc-for>
+</div>
+<button type="button" onClick="{{nextSky}}" class="orb" aria-label="Changer le moment de la journée" style="position: absolute; left: {{sky.x}}; top: {{sky.y}}; width: 92px; height: 92px; border: 0; padding: 0; border-radius: 50%; background: {{sky.orb}}; box-shadow: inset {{sky.moon}} 0 0 {{sky.shade}}; cursor: pointer; transition: left 1.2s cubic-bezier(.4,1.2,.5,1), top 1.2s cubic-bezier(.4,1.2,.5,1), background 1.2s, box-shadow 1.2s"></button>
+<svg aria-hidden="true" viewBox="0 0 1440 160" preserveAspectRatio="none" style="position: absolute; left: 0; right: 0; bottom: -2px; width: 100%; height: 63%; pointer-events: none">
+<path d="M0 90 L160 30 L300 84 L470 12 L660 92 L850 34 L1010 80 L1190 8 L1440 86 V160 H0Z" style="fill: {{sky.far}}; transition: fill 1.2s"></path>
+<path d="M0 120 C220 70 420 140 700 104 S1180 78 1440 116 V160 H0Z" style="fill: {{sky.near}}; transition: fill 1.2s"></path>
+</svg>
+<div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none">
+<sc-for list="{{flakes}}" as="f" hint-placeholder-count="18"><span style="position: absolute; top: 0; left: {{f.x}}; width: {{f.s}}; height: {{f.s}}; border-radius: 50%; background: #ffffff; animation: fall {{f.d}} linear {{f.w}} infinite backwards"></span></sc-for>
+</div>
+<div style="position: relative; pointer-events: none">
+<p style="margin: 0; font-size: 17px; font-weight: 600">{{sky.hello}} Enzo, il est {{clock}}</p>
+<h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: clamp(38px, 5.4vw, 68px); line-height: 1.02; font-weight: 800; letter-spacing: -0.02em">{{today}}</h1>
+</div>
+<div style="position: relative; display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+<div data-input style="flex: 0 1 580px; min-width: 0; box-sizing: border-box; display: flex; gap: 6px; padding: 6px; border: 2px solid #14120c; border-radius: 20px; background: #ffffff">
+<input aria-label="Nouvelle note" value="{{noteText}}" onChange="{{typeNote}}" onKeyDown="{{keyNote}}" onPaste="{{pasteNote}}" enterkeyhint="done" placeholder="Une idée, un lien, un truc à faire…" style="flex: 1; min-width: 0; height: 46px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 12px; background: #ffffff; color: #14120c; font-size: 16px">
+<button type="button" onClick="{{addNote}}" style="height: 46px; padding: 0 20px; border: 0; border-radius: 12px; background: #14120c; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Noter</button>
+</div>
+<button type="button" onClick="{{openSheet}}" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border: 2px solid #14120c; border-radius: 16px; background: {{sync.bg}}; color: #14120c; font-size: 14px; font-weight: 700; cursor: pointer; transition: background .5s"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 4px; background: {{sync.dot}}"></span>{{sync.label}}</button>
+</div>
+</header>
+
+<nav aria-label="Raccourcis" class="dock" style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px clamp(4px, 1vw, 14px); padding: 6px 0">
+<sc-for list="{{links}}" as="l" hint-placeholder-count="8">
+<a href="{{l.url}}" target="_blank" rel="noopener" style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; text-decoration: none; font-size: 13px; font-weight: 600; text-align: center">
+<span aria-hidden="true" style="display: grid; place-items: center; width: 56px; height: 56px; border-radius: 17px; background: {{l.c}}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#14120c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{l.d}}"></path></svg></span>{{l.name}}</a>
+</sc-for>
+</nav>
+
+<main style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: stretch">
+
+<section data-tile="cal" class="tile wide" aria-label="Calendrier" style="position: relative; z-index: 1; min-width: 0; grid-column: span 8; grid-row: span 2">
+<div data-bg style="position: absolute; inset: 0; border-radius: 28px; background: #19191d"></div>
+<div data-body style="position: relative; box-sizing: border-box; padding: clamp(14px, 2vw, 24px); display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px">
+<h2 style="margin: 0; margin-right: auto; font-family: 'Bricolage Grotesque', sans-serif; font-size: 30px; line-height: 1.1; font-weight: 800; letter-spacing: -0.01em">{{monthName}}</h2>
+<button type="button" onClick="{{prevMonth}}" aria-label="Mois précédent" style="width: 44px; height: 44px; border: 0; border-radius: 14px; background: #2b2b31; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<button type="button" onClick="{{nextMonth}}" aria-label="Mois suivant" style="width: 44px; height: 44px; border: 0; border-radius: 14px; background: #2b2b31; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg></button>
+</div>
+<div aria-hidden="true" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding-left: 4px; color: #b4b4bd; font-size: 13px; font-weight: 600"><span>Lun</span><span>Mar</span><span>Mer</span><span>Jeu</span><span>Ven</span><span>Sam</span><span>Dim</span></div>
+<div class="{{calCls}}" style="position: relative; min-height: {{calMin}}">
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+<sc-for list="{{days}}" as="d" hint-placeholder-count="35">
+<button type="button" class="cell" data-key="{{d.key}}" onClick="{{d.pick}}" aria-label="{{d.label}}" style="min-height: 92px; min-width: 0; box-sizing: border-box; padding: 9px; border: 0; border-radius: 16px; background: {{d.bg}}; color: {{d.fg}}; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; justify-content: flex-start">
+<span data-num style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 18px; line-height: 1.15; font-weight: 700">{{d.day}}</span>
+<sc-for list="{{d.shown}}" as="e" hint-placeholder-count="1"><span class="chip" style="display: block; padding: 2px 7px; border-radius: 7px; background: {{e.color}}; color: #14120c; font-size: 12px; font-weight: 700; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{e.title}}</span></sc-for>
+<sc-if value="{{d.more}}"><span style="font-size: 12px; line-height: 1.2; font-weight: 700">+{{d.more}}</span></sc-if>
+</button>
+</sc-for>
+</div>
+<sc-if value="{{dayOpen}}" hint-placeholder-val="{{ false }}">
+<div data-day style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; border-radius: 16px; background: {{day.color}}; color: #14120c; transition: background .5s; z-index: 4">
+<div data-dayin style="box-sizing: border-box; min-height: 100%; padding: clamp(16px, 2.4vw, 28px); display: flex; flex-wrap: wrap; gap: 16px 36px; align-content: flex-start">
+<div style="flex: 1 1 180px; display: flex; flex-direction: column; align-items: flex-start">
+<span data-late style="font-size: 18px; font-weight: 700">{{day.week}}</span>
+<span data-bignum aria-hidden="true" style="display: inline-flex; font-family: 'Bricolage Grotesque', sans-serif; font-size: clamp(90px, 13vw, 170px); line-height: 1; font-weight: 800; letter-spacing: -0.04em; transform-origin: 0 0">
+<sc-for list="{{day.digits}}" as="g" hint-placeholder-count="2"><span style="display: flex; justify-content: center; width: {{g.w}}; height: 1em; overflow: hidden; transition: width .5s"><span style="display: block; flex: none; text-align: center; white-space: pre; transform: {{g.y}}; transition: transform .7s cubic-bezier(.3,1.25,.4,1)">{{reel}}</span></span></sc-for>
+</span>
+<span data-late style="font-size: 18px; font-weight: 700">{{day.month}}</span>
+<div data-late style="display: flex; gap: 8px; margin-top: 16px">
+<button type="button" onClick="{{day.prev}}" aria-label="Jour précédent" style="width: 48px; height: 48px; border: 0; border-radius: 15px; background: #14120c; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<button type="button" onClick="{{day.next}}" aria-label="Jour suivant" style="width: 48px; height: 48px; border: 0; border-radius: 15px; background: #14120c; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg></button>
+<button type="button" data-close onClick="{{day.close}}" style="height: 48px; padding: 0 18px; border: 0; border-radius: 15px; background: #14120c; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Fermer</button>
+</div>
+</div>
+<div data-late style="flex: 999 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{day.events}}" as="e" hint-placeholder-count="2">
+<div data-ev="{{e.id}}" style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 6px 0 16px; border-radius: 16px; background: #ffffff">
+<span aria-hidden="true" style="width: 14px; height: 14px; flex: none; border-radius: 5px; background: {{e.color}}"></span>
+<span style="flex: 1; min-width: 0; font-size: 17px; font-weight: 700">{{e.title}}</span>
+<span style="font-weight: 600; font-variant-numeric: tabular-nums">{{e.when}}</span>
+<button type="button" onClick="{{e.remove}}" aria-label="{{e.rm}}" style="width: 44px; height: 44px; border: 0; background: transparent; color: #14120c; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+</sc-for>
+<sc-if value="{{day.empty}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 14px 0; font-size: 17px; font-weight: 600">Rien de prévu, journée libre.</p></sc-if>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px">
+<sc-for list="{{kinds}}" as="k" hint-placeholder-count="4"><button type="button" onClick="{{k.pick}}" aria-pressed="{{k.on}}" style="min-height: 44px; padding: 0 14px; border: 2px solid #14120c; border-radius: 14px; background: {{k.bg}}; color: {{k.fg}}; font-size: 14px; font-weight: 700; cursor: pointer">{{k.name}}</button></sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<input aria-label="Nouvel événement" value="{{evText}}" onChange="{{typeEv}}" onKeyDown="{{keyEv}}" enterkeyhint="done" placeholder="Ajouter quelque chose" style="flex: 1 1 150px; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px">
+<input type="time" aria-label="Heure" value="{{evTime}}" onChange="{{typeTime}}" style="height: 48px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px">
+<button type="button" onClick="{{addEv}}" style="height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: #14120c; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Ajouter</button>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
+</div>
+</section>
+
+<section data-tile="sport" data-open="{{L.sport.open}}" class="{{L.sport.cls}}" aria-label="Sport" style="position: relative; z-index: {{L.sport.z}}; min-width: 0; grid-column: {{L.sport.col}}; order: {{L.sport.order}}; color: #14120c">
+<div data-bg style="position: absolute; inset: 0; border-radius: 28px; background: {{sport.color}}; transition: background .6s"></div>
+<div data-body style="position: relative; height: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-wrap: wrap; gap: 16px 40px">
+<div style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<div data-flip="sp-h" style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px">
+<div><p style="margin: 0; font-weight: 700">{{sport.progress}}</p><h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 52px; line-height: 1; font-weight: 800; letter-spacing: -0.02em">{{sport.name}}</h2></div>
+<button type="button" onClick="{{L.sport.toggle}}" aria-label="{{L.sport.label}}" aria-expanded="{{L.sport.isOpen}}" style="width: 48px; height: 48px; flex: none; border: 0; border-radius: 16px; background: #14120c; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="transform: {{L.sport.rot}}; transition: transform .5s cubic-bezier(.3,1.6,.5,1)"><path d="M12 5v14M5 12h14"></path></svg></button>
+</div>
+<div data-flip="sp-bar" aria-hidden="true" style="flex: 1 1 110px; min-height: 110px; display: grid; place-items: center">
+<div style="display: flex; align-items: center; width: 100%; max-width: 340px; animation: rep 2.6s ease-in-out infinite">
+<span style="width: 18px; height: 10px; border-radius: 5px 0 0 5px; background: #14120c"></span>
+<sc-for list="{{platesL}}" as="p" hint-placeholder-count="6"><span style="width: {{p.w}}; height: {{p.h}}; margin: 0 {{p.m}}; flex: none; border-radius: 6px; background: #14120c; transition: width .5s cubic-bezier(.3,1.7,.5,1), height .5s cubic-bezier(.3,1.7,.5,1)"></span></sc-for>
+<span style="flex: 1; height: 10px; background: #14120c"></span>
+<sc-for list="{{platesR}}" as="p" hint-placeholder-count="6"><span style="width: {{p.w}}; height: {{p.h}}; margin: 0 {{p.m}}; flex: none; border-radius: 6px; background: #14120c; transition: width .5s cubic-bezier(.3,1.7,.5,1), height .5s cubic-bezier(.3,1.7,.5,1)"></span></sc-for>
+<span style="width: 18px; height: 10px; border-radius: 0 5px 5px 0; background: #14120c"></span>
+</div>
+</div>
+<div data-flip="sp-tabs" style="position: relative; display: grid; grid-template-columns: repeat(3, 1fr); padding: 5px; border-radius: 17px; background: rgba(20,18,12,.16)">
+<span aria-hidden="true" style="position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 3); border-radius: 13px; background: #14120c; transform: {{sport.slide}}; transition: transform .5s cubic-bezier(.3,1.4,.5,1)"></span>
+<sc-for list="{{sports}}" as="s" hint-placeholder-count="3"><button type="button" onClick="{{s.pick}}" aria-pressed="{{s.on}}" style="position: relative; min-height: 46px; border: 0; background: transparent; color: {{s.fg}}; font-size: 15px; font-weight: 700; cursor: pointer">{{s.name}}</button></sc-for>
+</div>
+</div>
+<sc-if value="{{L.sport.isOpen}}" hint-placeholder-val="{{ false }}">
+<div style="flex: 2 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px">
+<sc-for list="{{sport.exos}}" as="x"><button type="button" class="lift" data-late data-exo="{{$index}}" onClick="{{x.toggle}}" aria-pressed="{{x.on}}" aria-label="{{x.label}}" style="display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 16px; border: 2px solid #14120c; border-radius: 18px; background: {{x.bg}}; color: {{x.fg}}; font-size: 16px; font-weight: 700; text-align: left; cursor: pointer"><span style="flex: 1; min-width: 0">{{x.name}}</span><sc-if value="{{sport.edit}}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></sc-if></button></sc-for>
+</div>
+<sc-if value="{{sport.edit}}">
+<form data-late onSubmit="{{addExo}}" style="display: flex; gap: 6px; margin: 0"><input aria-label="Nouvel exercice" value="{{exoText}}" onChange="{{typeExo}}" placeholder="Ajouter un exo" style="flex: 1; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px"><button type="submit" style="height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: #14120c; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Ajouter</button></form>
+</sc-if>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px">
+<a data-late href="https://enzolme.github.io/muscu/" target="_blank" rel="noopener" style="display: flex; align-items: center; min-height: 48px; padding: 0 20px; border-radius: 16px; background: #14120c; color: #ffffff; text-decoration: none; font-weight: 700">Ouvrir le Carnet de muscu</a>
+<button data-late type="button" onClick="{{toggleEdit}}" style="min-height: 48px; padding: 0 20px; border: 2px solid #14120c; border-radius: 16px; background: transparent; color: #14120c; font-size: 15px; font-weight: 700; cursor: pointer">{{sport.editLabel}}</button>
+</div>
+</div>
+</sc-if>
+</div>
+</section>
+
+<section data-tile="count" class="tile" aria-label="Comptes à rebours" style="position: relative; z-index: 1; min-width: 0; grid-column: span 4; color: #14120c">
+<div data-bg style="position: absolute; inset: 0; border-radius: 28px; background: #b9a0ff"></div>
+<div data-body style="position: relative; height: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px">
+<sc-if value="{{count.none}}"><h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 28px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em">Comptes à rebours</h2><p style="margin: 0; font-size: 16px; font-weight: 600">Ajoute un événement « Important » dans le calendrier, le décompte démarre ici.</p></sc-if>
+<sc-if value="{{count.has}}"><div style="display: flex; align-items: flex-end; gap: 12px">
+<span aria-hidden="true" style="display: inline-flex; font-family: 'Bricolage Grotesque', sans-serif; font-size: 112px; line-height: 1; font-weight: 800; letter-spacing: -0.04em">
+<sc-for list="{{count.digits}}" as="g" hint-placeholder-count="2"><span style="display: flex; justify-content: center; width: {{g.w}}; height: 1em; overflow: hidden; transition: width .5s"><span style="display: block; flex: none; text-align: center; white-space: pre; transform: {{g.y}}; transition: transform .8s cubic-bezier(.3,1.25,.4,1)">{{reel}}</span></span></sc-for>
+</span>
+<h2 style="margin: 0 0 16px; font-size: 18px; line-height: 1.25; font-weight: 700">{{count.word}}<br>{{count.name}}</h2>
+</div></sc-if>
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{counts}}" as="c" hint-placeholder-count="3"><button type="button" onClick="{{c.pick}}" aria-pressed="{{c.on}}" style="flex: 1 1 auto; min-height: 46px; padding: 0 12px; border: 0; border-radius: 14px; background: {{c.bg}}; color: {{c.fg}}; font-size: 14px; font-weight: 700; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{c.short}}</button></sc-for>
+</div>
+</div>
+</section>
+
+<section data-tile="notes" data-open="{{L.notes.open}}" class="{{L.notes.cls}}" aria-label="Boîte à tout" style="position: relative; z-index: {{L.notes.z}}; min-width: 0; grid-column: {{L.notes.col}}; order: {{L.notes.order}}; color: #14120c">
+<div data-bg style="position: absolute; inset: 0; border-radius: 28px; background: #ff9276"></div>
+<div data-body style="position: relative; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<div data-flip="no-h" style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 28px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em">Boîte à tout</h2>
+<button type="button" onClick="{{L.notes.toggle}}" aria-label="{{L.notes.label}}" aria-expanded="{{L.notes.isOpen}}" style="width: 48px; height: 48px; flex: none; border: 0; border-radius: 16px; background: #14120c; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="transform: {{L.notes.rot}}; transition: transform .5s cubic-bezier(.3,1.6,.5,1)"><path d="M12 5v14M5 12h14"></path></svg></button>
+</div>
+<div style="display: grid; grid-template-columns: {{L.notes.grid}}; gap: {{L.notes.gap}}">
+<sc-for list="{{notes}}" as="n" hint-placeholder-count="4">
+<div data-flip="n{{n.id}}" style="display: flex; align-items: center; border-radius: 16px; background: {{n.bg}}">
+<button type="button" onClick="{{n.toggle}}" aria-pressed="{{n.done}}" style="display: flex; align-items: {{L.notes.align}}; gap: 12px; min-height: {{L.notes.cardH}}; flex: 1; min-width: 0; box-sizing: border-box; padding: {{L.notes.pad}}; border: 0; border-radius: 16px; background: transparent; color: #14120c; font-size: {{L.notes.fs}}; font-weight: 600; text-align: left; cursor: pointer">
+<span aria-hidden="true" style="width: 22px; height: 22px; flex: none; box-sizing: border-box; border: 2px solid #14120c; border-radius: 8px; background: {{n.tick}}; transition: background .3s"></span>
+<span style="min-width: 0; overflow-wrap: anywhere; text-decoration: line-through 2px {{n.strike}}; transition: text-decoration-color .45s">{{n.text}}</span>
+</button>
+<sc-if value="{{n.link}}"><a href="{{n.link}}" target="_blank" rel="noopener" style="flex: none; margin-right: 8px; min-height: 40px; display: flex; align-items: center; padding: 0 12px; border-radius: 12px; background: #14120c; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none">Ouvrir</a></sc-if>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{noNotes}}"><p style="margin: 0; font-size: 16px; font-weight: 600">Vide pour l’instant. Écris un truc en haut, il arrive ici.</p></sc-if>
+<sc-if value="{{hasDone}}"><button type="button" onClick="{{clearDone}}" style="align-self: flex-start; min-height: 44px; padding: 0 16px; border: 2px solid #14120c; border-radius: 14px; background: transparent; color: #14120c; font-size: 14px; font-weight: 700; cursor: pointer">Effacer les notes cochées</button></sc-if>
+</div>
+</section>
+
+<section data-tile="stage" data-open="{{L.stage.open}}" class="{{L.stage.cls}}" aria-label="Recherche de stage" style="position: relative; z-index: {{L.stage.z}}; min-width: 0; grid-column: {{L.stage.col}}; order: {{L.stage.order}}; color: #14120c">
+<div data-bg style="position: absolute; inset: 0; border-radius: 28px; background: #8fbcff"></div>
+<div data-body style="position: relative; height: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<div data-flip="st-h" style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 28px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em">Stage</h2>
+<button type="button" onClick="{{L.stage.toggle}}" aria-label="{{L.stage.label}}" aria-expanded="{{L.stage.isOpen}}" style="width: 48px; height: 48px; flex: none; border: 0; border-radius: 16px; background: #14120c; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="transform: {{L.stage.rot}}; transition: transform .5s cubic-bezier(.3,1.6,.5,1)"><path d="M12 5v14M5 12h14"></path></svg></button>
+</div>
+<div class="steps" style="flex: 1; display: grid; grid-template-columns: {{L.stage.grid}}; gap: 10px">
+<sc-for list="{{stages}}" as="g" hint-placeholder-count="4">
+<div style="min-width: 0; min-height: 150px; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 18px; background: rgba(20,18,12,.12)">
+<span style="font-size: 13px; line-height: 1.2; font-weight: 700"><span style="display: block; font-family: 'Bricolage Grotesque', sans-serif; font-size: 30px; line-height: 1.1; font-weight: 800">{{g.n}}</span>{{g.name}}</span>
+<sc-for list="{{g.cards}}" as="c"><div data-flip="c{{c.id}}" data-scale="1" style="box-sizing: border-box; min-width: 0; padding: {{L.stage.pad}}; border-radius: {{L.stage.rad}}; background: {{c.bg}}; color: {{c.fg}}; font-size: {{L.stage.fs}}; font-weight: 700">
+<span style="display: block; overflow: hidden; text-overflow: ellipsis; white-space: {{L.stage.wrap}}">{{c.n}}</span>
+<sc-if value="{{L.stage.isOpen}}"><span style="display: block; font-size: 13px; font-weight: 500">{{c.sub}}</span>
+<div style="display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px">
+<sc-if value="{{c.canBack}}"><button type="button" onClick="{{c.back}}" aria-label="{{c.backL}}" style="flex: 1; min-width: 40px; height: 40px; padding: 0 6px; border: 0; border-radius: 11px; background: {{c.btn}}; color: {{c.fg}}; font-size: 13px; font-weight: 700; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg></button></sc-if>
+<sc-if value="{{c.canRe}}"><button type="button" onClick="{{c.back}}" style="flex: 1; min-width: 40px; height: 40px; padding: 0 6px; border: 0; border-radius: 11px; background: {{c.btn}}; color: {{c.fg}}; font-size: 13px; font-weight: 700; cursor: pointer; display: grid; place-items: center">Relancée</button></sc-if>
+<sc-if value="{{c.canNext}}"><button type="button" onClick="{{c.next}}" aria-label="{{c.nextL}}" style="flex: 1; min-width: 40px; height: 40px; padding: 0 6px; border: 0; border-radius: 11px; background: {{c.btn}}; color: {{c.fg}}; font-size: 13px; font-weight: 700; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
+<button type="button" onClick="{{c.del}}" aria-label="{{c.delL}}" style="flex: 1; min-width: 40px; height: 40px; padding: 0 6px; border: 0; border-radius: 11px; background: {{c.btn}}; color: {{c.fg}}; font-size: 13px; font-weight: 700; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div></sc-if>
+</div></sc-for>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{L.stage.isOpen}}" hint-placeholder-val="{{ false }}"><form data-late onSubmit="{{addFirm}}" style="display: flex; flex-wrap: wrap; gap: 6px; margin: 0"><input aria-label="Nouvelle entreprise" value="{{firmText}}" onChange="{{typeFirm}}" placeholder="Ajouter une entreprise" style="flex: 1 1 200px; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px"><button type="submit" style="height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: #14120c; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Ajouter</button></form>
+<p data-late style="margin: 0; font-weight: 600">Sans réponse 10 jours après l’envoi, une entreprise passe toute seule dans « À relancer ».</p></sc-if>
+</div>
+</section>
+
+<section data-tile="buy" class="{{L.buy.cls}}" aria-label="Achats" style="position: relative; z-index: 1; min-width: 0; grid-column: {{L.buy.col}}; order: 5; color: #14120c">
+<div data-bg style="position: absolute; inset: 0; border-radius: 28px; background: #8ee6ab"></div>
+<div data-body style="position: relative; height: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; min-height: 48px; display: flex; align-items: center; font-family: 'Bricolage Grotesque', sans-serif; font-size: 28px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em">Achats</h2>
+<sc-for list="{{buyZones}}" as="z" hint-placeholder-count="2">
+<div style="flex: 1 0 auto; min-height: 78px; box-sizing: border-box; padding: 12px; border-radius: 18px; background: {{z.bg}}; color: {{z.fg}}">
+<span style="display: block; margin-bottom: 8px; font-size: 13px; font-weight: 700">{{z.name}}</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{z.items}}" as="b" hint-placeholder-count="2"><button type="button" data-flip="b{{b.id}}" onClick="{{b.toggle}}" aria-label="{{b.label}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 15px; font-weight: 700; cursor: pointer">{{b.name}}</button></sc-for>
+<sc-if value="{{z.canClear}}"><button type="button" onClick="{{z.clear}}" style="min-height: 44px; padding: 0 14px; border: 2px solid #ffffff; border-radius: 14px; background: transparent; color: #ffffff; font-size: 14px; font-weight: 700; cursor: pointer">Tout reçu</button></sc-if></div>
+<sc-if value="{{z.canAdd}}"><form onSubmit="{{addBuy}}" style="display: flex; gap: 6px; margin: 8px 0 0"><input aria-label="Nouvel achat" value="{{buyText}}" onChange="{{typeBuy}}" placeholder="Ajouter un achat" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px"><button type="submit" aria-label="Ajouter l’achat" style="width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 14px; background: #14120c; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button></form></sc-if>
+</div>
+</sc-for>
+</div>
+</section>
+</main>
+</div>
+<sc-if value="{{sheetOn}}">
+<div style="position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.72)">
+<div data-sheet role="dialog" aria-modal="true" aria-label="Synchronisation" style="width: 100%; max-width: 420px; box-sizing: border-box; padding: 26px; border-radius: 28px; background: #ffd23f; color: #14120c; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 32px; line-height: 1.05; font-weight: 800; letter-spacing: -0.03em">{{sheet.title}}</h2>
+<p style="margin: 0; font-size: 16px; font-weight: 500">{{sheet.text}}</p>
+<sc-if value="{{sheet.out}}">
+<form onSubmit="{{login}}" style="display: flex; flex-direction: column; gap: 10px; margin: 0">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700">E-mail<input type="email" name="email" autocomplete="username" required value="{{email}}" onChange="{{typeEmail}}" style="height: 50px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700">Mot de passe<input type="password" name="password" autocomplete="current-password" required style="height: 50px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px"></label>
+<button type="submit" style="height: 52px; border: 0; border-radius: 16px; background: #14120c; color: #ffffff; font-size: 16px; font-weight: 700; cursor: pointer">Se connecter</button>
+</form>
+</sc-if>
+<p role="status" style="margin: 0; min-height: 21px; font-weight: 700">{{sheet.msg}}</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-if value="{{sheet.in}}"><button type="button" onClick="{{syncNow}}" style="flex: 1; min-height: 48px; border: 0; border-radius: 16px; background: #14120c; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Synchroniser</button><button type="button" onClick="{{logout}}" style="flex: 1; min-height: 48px; border: 2px solid #14120c; border-radius: 16px; background: transparent; color: #14120c; font-size: 15px; font-weight: 700; white-space: nowrap; padding: 0 14px; cursor: pointer">Se déconnecter</button></sc-if>
+<button type="button" onClick="{{closeSheet}}" style="flex: 1; min-height: 48px; border: 2px solid #14120c; border-radius: 16px; background: transparent; color: #14120c; font-size: 15px; font-weight: 700; cursor: pointer">Fermer</button>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
+</template>
+<script src="vendor/react.js"></script>
+<script src="vendor/react-dom.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
