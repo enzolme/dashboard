@@ -292,10 +292,13 @@ class Dash extends React.Component {
     }), ['notes', 'stage', 'buy']);
     return true;
   }
-  exos() { const e = Store.get('dash:ex') || {}; return Object.fromEntries(NAMES.map((n) => [n, e[n] || SPORTS[n].x])); }
+  // Séances envoyées par le Carnet de muscu : { d, ty, n, ex: [[nom, 1 si fait]], min }
+  carnet() { return Store.list('dash:mu:').filter((x) => x.d); }
+  exos() { const e = Store.get('dash:muplan') || Store.get('dash:ex') || {}; return Object.fromEntries(NAMES.map((n) => [n, e[n] || SPORTS[n].x])); }
   autoSport(today) {
-    const past = Store.list('dash:se:').filter((x) => x.last && x.id <= today).sort((a, b) => (a.id < b.id ? 1 : -1))[0];
-    return !past ? 'Push' : past.id === today ? past.last : NAMES[(NAMES.indexOf(past.last) + 1) % 3];
+    const past = [...Store.list('dash:se:').filter((x) => x.last && Object.values(x.done).some((d) => d.length)).map((x) => [x.id, x.last]), ...this.carnet().map((x) => [x.d, cap(x.ty)])]
+      .filter((x) => NAMES.includes(x[1]) && x[0] <= today).sort((a, b) => (a[0] < b[0] ? 1 : -1))[0];
+    return !past ? 'Push' : past[0] === today ? past[1] : NAMES[(NAMES.indexOf(past[1]) + 1) % 3];
   }
   async login(e) {
     e.preventDefault();
@@ -314,10 +317,10 @@ class Dash extends React.Component {
   vals() {
     const s = this.state, set = (v) => this.setState(v), now = new Date(), today = keyOf(now);
     const typing = (k) => (e) => set({ [k]: e.target.value });
-    const all = Store.list('dash:ev:');
+    const all = Store.list('dash:ev:'), gym = this.carnet(), linked = !!Store.get('dash:muplan');
     const on = (key) => all.filter((e) => e.d === key).sort((a, b) => (a.t || '').localeCompare(b.t || '')).map((e) => ({
       ...e, color: kindOf(e.k)[1], when: e.t || 'Journée', rm: 'Retirer ' + e.title, remove: () => this.change(() => Store.del('dash:ev:' + e.id))
-    }));
+    })).concat(gym.filter((x) => x.d === key).map((x) => ({ id: x.id, k: 'sport', title: x.n, color: kindOf('sport')[1], when: x.min ? x.min + ' min' : x.ex.length ? x.ex.filter((y) => y[1]).length + ' / ' + x.ex.length + ' exos' : 'Fait' })));
     const first = new Date(Math.floor(s.month / 12), s.month % 12, 1), lead = (first.getDay() + 6) % 7;
     const total = Math.ceil((lead + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7) * 7, days = [];
     for (let i = 0; i < total; i++) {
@@ -361,10 +364,11 @@ class Dash extends React.Component {
     Object.assign(L.stage, { grid: sOpen ? 'repeat(auto-fit, minmax(150px, 1fr))' : 'repeat(4, minmax(0, 1fr))', pad: sOpen ? '12px' : '7px 10px', rad: sOpen ? '15px' : '9px', fs: sOpen ? '16px' : '13px', wrap: sOpen ? 'normal' : 'nowrap' });
 
     const sName = s.sport || this.autoSport(today), list = this.exos()[sName], se = Store.get('dash:se:' + today) || { done: {} };
-    const done = (se.done[sName] || []).filter((x) => list.includes(x));
+    const auto = gym.filter((x) => x.d === today && cap(x.ty) === sName).flatMap((x) => x.ex.filter((y) => y[1]).map((y) => y[0]));
+    const done = list.filter((x) => auto.includes(x) || (se.done[sName] || []).includes(x));
     const setExos = (v) => { Store.put('dash:ex', { ...this.exos(), [sName]: v }); };
     const plates = Array.from({ length: 8 }, (_, i) => ({ m: i < done.length ? '1px' : '0px', w: i < done.length ? '13px' : '0px', h: i < done.length ? 94 - i * 7 + 'px' : '10px' }));
-    const edit = s.edit || !list.length;
+    const edit = !linked && (s.edit || !list.length);
 
     const soon = all.filter((e) => e.k === 'important' && e.d >= today).sort((a, b) => (a.d + a.t < b.d + b.t ? -1 : 1)).slice(0, 3), ci = Math.min(s.count, soon.length - 1), cur = soon[ci];
     const cn = cur ? gap(today, cur.d) : 0;
@@ -394,13 +398,13 @@ class Dash extends React.Component {
       pasteNote: (e) => { if (this.paste(e.clipboardData.getData('text'))) e.preventDefault(); },
       platesL: [...plates].reverse(), platesR: plates,
       sport: {
-        name: sName, color: SPORTS[sName].c, slide: 'translateX(' + NAMES.indexOf(sName) * 100 + '%)', edit, editLabel: s.edit ? 'Terminé' : 'Modifier les exos',
+        name: sName, color: SPORTS[sName].c, slide: 'translateX(' + NAMES.indexOf(sName) * 100 + '%)', edit, free: !linked, linked, editLabel: s.edit ? 'Terminé' : 'Modifier les exos',
         progress: !list.length ? 'Séance à définir' : done.length === list.length ? 'Séance finie, bien joué' : done.length ? done.length + (done.length > 1 ? ' exos faits sur ' : ' exo fait sur ') + list.length : 'Prochaine séance',
         exos: list.map((name) => {
           const y = done.includes(name);
           return {
             key: name, name, on: y, bg: y && !s.edit ? INK : 'transparent', fg: y && !s.edit ? '#ffffff' : INK, label: s.edit ? 'Retirer ' + name : name,
-            toggle: () => { if (s.edit) this.change(() => setExos(list.filter((x) => x !== name))); else this.change(() => Store.put('dash:se:' + today, { done: { ...se.done, [sName]: y ? done.filter((x) => x !== name) : [...done, name] }, last: sName })); }
+            toggle: () => { if (auto.includes(name)) return; if (s.edit) this.change(() => setExos(list.filter((x) => x !== name))); else this.change(() => Store.put('dash:se:' + today, { done: { ...se.done, [sName]: y ? done.filter((x) => x !== name) : [...done, name] }, last: sName })); }
           };
         })
       },

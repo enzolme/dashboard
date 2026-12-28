@@ -21,6 +21,8 @@ La modification la plus récente gagne, fiche par fiche. `value._t` = heure de l
 | `dash:bu:<id>` | achat `{"name":"Whey","ok":false,"at":<ms>}`, `ok` = commandé |
 | `dash:fi:<id>` | entreprise `{"n":"Nom","s":0,"at":"2027-01-04"}`, `s` = 0 à envoyer, 1 envoyée, 2 à relancer, 3 réponse ; `at` = date d'envoi |
 | `dash:ex` | exos `{"Push":[…],"Pull":[…],"Legs":[…]}` |
+| `dash:mu:<id>` | séance envoyée par le Carnet de muscu `{"d":"2027-01-04","ty":"pull","n":"Pull","ex":[["Rowing machine",1]],"min":35}` |
+| `dash:muplan` | exos du Carnet, prioritaires sur `dash:ex` |
 | `dash:se:<date>` | séance du jour `{"done":{"Push":["…"]},"last":"Push"}` |
 
 ## Ajouter depuis Claude par copier-coller

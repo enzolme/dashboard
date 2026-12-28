@@ -1,5 +1,5 @@
 // Garde l'appli utilisable hors connexion, en prenant la dernière version dès qu'il y a du réseau.
-const CACHE = 'dashboard-v1';
+const CACHE = 'dashboard-v2';
 const SHELL = ['./', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/react.js', './vendor/react-dom.js', './vendor/bricolage.woff2', './vendor/schibsted.woff2'];
 
 self.addEventListener('install', (e) => {
