@@ -7,283 +7,100 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
+<link rel="preload" href="vendor/geist.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Dashboard">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0a0a0b">
+<meta name="theme-color" content="#161616">
 <style>
-@font-face{font-family:'Bricolage Grotesque';src:url(vendor/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap}
-@font-face{font-family:'Schibsted Grotesk';src:url(vendor/schibsted.woff2) format('woff2');font-weight:400 900;font-display:swap}
-html{-webkit-text-size-adjust:100%;background:#0a0a0b}
-body{margin:0;background:#0a0a0b;overscroll-behavior-y:none}
-a{color:#f4f4f5}a:hover{color:#ffd23f}
-button,input{font-family:inherit}
-button{transition:transform .25s cubic-bezier(.3,1.6,.5,1),background .35s,color .35s}
-button:active{transform:scale(.94)}
-button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
-.dock a{transition:transform .28s cubic-bezier(.3,1.6,.5,1)}
-.dock a:hover{transform:translateY(-8px) scale(1.18)}
-.dock a:hover+a,.dock a:has(+a:hover){transform:translateY(-3px) scale(1.06)}
-.cell:hover{transform:translateY(-3px)}
-.lift:hover{transform:translateY(-3px) rotate(-1deg)}
-@keyframes fall{from{transform:translate(0,-20px)}to{transform:translate(24px,300px)}}
-@keyframes rep{0%,100%{transform:translateY(12px)}45%,55%{transform:translateY(-12px)}}
-@keyframes twinkle{50%{opacity:.25}}
-.steps{min-width:0}
-@media (max-width:1000px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))!important}.tile{grid-column:span 6!important;grid-row:auto!important}.wide{grid-column:1/-1!important}}
-@media (max-width:640px){.orb{left:75%!important;top:-14px!important;transform:scale(.45)}.calopen{min-height:600px!important}.tile{grid-column:1/-1!important}.chip{font-size:0!important;height:7px;padding:0!important}.cell{min-height:62px!important;padding:6px!important}}
+@font-face{font-family:Geist;src:url(vendor/geist.woff2) format('woff2');font-weight:100 900;font-display:swap}
+:root{--bg:#161616;--ink:#f1ece1;--sand:#e8d9b8;--dim:#aaa498;--soft:rgba(255,255,255,.075);--line:rgba(241,236,225,.1);--late:#efa588}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{margin:0;background:var(--bg);overscroll-behavior:none;overflow:hidden}
+button,input,select{font:inherit;color:inherit}button{border:0;padding:0;background:none;text-align:left;cursor:pointer;touch-action:manipulation}
+h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--sand);outline-offset:2px}
+.ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.app{position:fixed;inset:0;overflow:hidden;container-type:inline-size;color:var(--ink);font:400 16px/1.35 Geist,system-ui,sans-serif;background:radial-gradient(44% 52% at 16% 8%,rgba(232,217,184,.11),transparent 70%),radial-gradient(46% 56% at 88% 92%,rgba(232,217,184,.08),transparent 70%),var(--bg)}
+.boot [data-view]{opacity:0}
+main{position:absolute;top:calc(env(safe-area-inset-top) + 18px);left:calc(env(safe-area-inset-left) + 22px);right:calc(env(safe-area-inset-right) + 22px);bottom:calc(max(env(safe-area-inset-bottom),16px) + 86px)}
+.view{position:relative;height:100%;display:flex;flex-direction:column;gap:14px}.gst{position:absolute;pointer-events:none}.cv{position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:none}
+.pan{background:rgba(255,255,255,.055);-webkit-backdrop-filter:blur(26px) saturate(1.2);backdrop-filter:blur(26px) saturate(1.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.075),inset 0 1px 0 rgba(255,255,255,.09);border-radius:32px;min-width:0;min-height:0}.scr{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}.scr::-webkit-scrollbar{display:none}
+.big,.md,.val,h1,h2,.clk{color:var(--sand);font-weight:300;letter-spacing:-.045em}.big{font-size:190px;line-height:.8;font-weight:200;letter-spacing:-.075em}
+.un{font-size:28px;font-weight:400;letter-spacing:-.02em;margin-left:10px;color:var(--dim)}.none{margin:auto 0;padding:10px 4px;font-size:17px;color:var(--dim)}.none b{font-weight:500;color:var(--ink)}
+.ti{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--soft);color:var(--sand)}
+/* onglets */
+.tabs{position:absolute;left:50%;transform:translateX(-50%);bottom:max(env(safe-area-inset-bottom),16px);z-index:7;padding:7px;border-radius:36px;background:rgba(255,255,255,.055);-webkit-backdrop-filter:blur(26px) saturate(1.2);backdrop-filter:blur(26px) saturate(1.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.075),inset 0 1px 0 rgba(255,255,255,.09)}.tabw{position:relative;display:flex;height:58px}
+.tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:112px;border-radius:29px;font-size:13px;font-weight:500;color:var(--dim);transition:color .12s}.tab:hover{color:var(--ink)}.tab.on{color:var(--bg)}
+.drop{position:absolute;top:0;bottom:0;border-radius:29px;background:var(--sand);transition:left .22s cubic-bezier(.2,.9,.2,1),right .22s cubic-bezier(.2,.9,.2,1)}
+/* jour */
+.hd{display:flex;align-items:baseline;gap:18px;padding:4px 12px 2px}.hd h1,.clk{font-size:40px;line-height:1.1}.syn{margin-left:auto;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;font-size:15px;font-weight:500;color:var(--dim)}.syn i{width:9px;height:9px;border-radius:50%;background:var(--dim)}.syn.st-ok i{background:var(--sand)}.syn.st-err i,.syn.st-offline i{background:var(--late)}.syn.st-idle i{animation:bl 1s infinite alternate}@keyframes bl{to{opacity:.2}}.syn.st-out{padding:0 20px;border-radius:22px;background:var(--sand);color:var(--bg)}.syn.st-out i{display:none}
+.hm{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 1fr 1fr;grid-template-rows:auto minmax(0,1fr);gap:14px}.hm .pan{padding:26px 28px;display:flex;flex-direction:column}
+.q1{grid-row:1/3}.qh{display:flex;align-items:flex-end;gap:26px;padding-top:12px}.qd{font-size:17px;line-height:1.4;color:var(--dim)}.qd b{display:block;font-size:34px;line-height:1.15;font-weight:300;letter-spacing:-.04em;color:var(--ink)}
+.trs{flex:1;min-height:0;display:flex;flex-direction:column;margin:22px 0 14px}.tr{flex:none;display:grid;grid-template-columns:46px 1fr auto;align-items:center;gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}.tr:first-child{margin-top:auto}.tr:last-child{margin-bottom:auto;border:0}.tn{font-size:22px;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.th{font-size:18px;color:var(--dim);font-variant-numeric:tabular-nums}.old .tn,.old .ti{opacity:.5}.more{padding:10px 0 0;font-size:15px;color:var(--dim)}
+.adb,.ok,.plus{background:var(--sand);color:var(--bg);font-weight:500;font-size:16px;text-align:center}.adb{align-self:flex-start;min-height:50px;padding:0 28px;border-radius:25px}
+.hm .q2{grid-column:2/4;flex-direction:row;justify-content:space-between;padding:22px 24px}.rd{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--soft);transition:background .2s,color .2s}.rd .ic{width:25px;height:25px}
+.pt{display:flex;justify-content:space-between;font-size:18px;font-weight:500;letter-spacing:0;color:var(--dim)}.pt span{color:var(--sand)}.md{margin-top:12px;font-size:clamp(76px,7cqw,104px);line-height:1;font-weight:200;letter-spacing:-.06em;white-space:nowrap}
+.mcs{margin-top:auto;display:flex;flex-direction:column}.mc{display:flex;justify-content:space-between;align-items:baseline;padding:clamp(5px,1.3vh,14px) 0;border-top:1px solid var(--line);font-size:18px;color:var(--dim)}.mc:last-child{padding-bottom:0}.mc b{font-size:26px;line-height:1.2;font-weight:300;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums}.mc small{font-size:17px;letter-spacing:0;color:var(--dim)}
+/* listes a cocher */
+.tdf{flex:none;display:flex;gap:8px;margin:18px 0 10px}.inp{flex:1;min-width:0;display:flex;align-items:center;height:54px;padding-right:6px;border-radius:27px;background:var(--soft)}.inp>input{flex:1;min-width:0;height:100%;padding:0 6px 0 20px;border:0;border-radius:27px;background:none;font-size:18px;outline-offset:-2px}input::placeholder{color:var(--dim);opacity:1}.rnd{flex:none;display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:var(--sand);color:var(--bg)}
+.dbt{position:relative;flex:none;display:grid;place-items:center;min-width:42px;height:42px;padding:0 6px;border-radius:21px;color:var(--dim);font-size:15px;white-space:nowrap;cursor:pointer}.dbt.has{color:var(--sand)}.dbt.late{color:var(--late)}.dbt .ic{width:19px;height:19px}.dbt input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.tds{flex:1;min-height:0;display:flex;flex-direction:column}.tdr{flex:none;display:flex;align-items:center;gap:4px;border-top:1px solid var(--line)}.tdr:first-child{border:0}.tck{flex:1;min-width:0;display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 0 8px 4px;font-size:19px;line-height:1.25}.tx{min-width:0;overflow-wrap:anywhere}.ck{flex:none;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;box-shadow:inset 0 0 0 2px currentColor;transition:background .2s}.ck .ic{width:15px;height:15px;stroke-width:2.6}.on .ck,.dn .ck{background:var(--sand);color:var(--bg);box-shadow:none}.tdr.on .tx{color:var(--dim);text-decoration:line-through}.lnk,.del{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;color:var(--dim)}.del .ic,.lnk .ic{width:18px;height:18px}.cm{font-size:14px;color:var(--dim)}
+/* agenda */
+.v-cal{flex-direction:row}.mo{flex:1;display:flex;flex-direction:column;padding:26px 30px 20px}.mh{display:flex;align-items:flex-end;justify-content:space-between}.mt{display:flex;align-items:flex-end;gap:24px}.mt .big{font-size:124px}.mh h2{font-size:42px;line-height:1.05}.mh h2>span{display:block;font-size:24px;letter-spacing:-.02em;color:var(--dim)}.nv{display:flex;gap:6px}.rb,.td{display:grid;place-items:center;width:46px;height:46px;border-radius:23px;background:var(--soft)}.td{width:auto;padding:0 20px;font-size:15px;font-weight:500}
+.wl,.mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}.wl{margin:20px 0 6px;font-size:14px;color:var(--dim)}.wl span{padding-left:14px}.mg{flex:1;min-height:0;grid-auto-rows:minmax(0,1fr)}
+.dy{min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:3px;padding:6px 6px 3px;border-top:1px solid var(--line);transition:background .2s}.dy.over{background:rgba(232,217,184,.22);border-radius:16px}.nb{flex:none;align-self:flex-start;display:grid;place-items:center;min-width:34px;height:32px;border-radius:17px;font-size:22px;font-weight:300;letter-spacing:-.03em}.past .nb{color:var(--dim)}.out .nb{color:#77736a}.past .ev,.out .ev{opacity:.5}.now .nb{background:var(--sand);color:var(--bg);font-size:18px;font-weight:500}
+.evs{display:flex;flex-direction:column;gap:3px}.ev{display:flex;align-items:center;gap:7px;padding:2px 10px 2px 8px;border-radius:12px;background:rgba(232,217,184,.15);font-size:14px;font-weight:500;line-height:1.4}.ev .ic{width:15px;height:15px;color:var(--sand)}.ev>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ev.dn>span{text-decoration:line-through;color:var(--dim)}.rest{padding-left:9px;font-size:13px;color:var(--dim)}
+.nx{flex:none;width:330px;display:flex;flex-direction:column;padding:28px 18px}.nx h3{margin:0 0 12px 12px;font-size:18px;font-weight:500;color:var(--dim)}.nxs{min-height:0;display:flex;flex-direction:column}.nxs .none{margin:0;padding-left:12px}.ni{flex:none;display:grid;grid-template-columns:44px 1fr;column-gap:14px;padding:11px 12px;border-radius:22px;transition:background .2s}.ni .ti{grid-row:1/3;width:44px;height:44px}.nt{align-self:end;font-size:19px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nw{font-size:15px;color:var(--dim)}
+/* journee */
+.dv{position:absolute;inset:0;z-index:2;display:flex;gap:36px;padding:24px 28px 20px;background:#1c1c1b;-webkit-backdrop-filter:none;backdrop-filter:none}.dl{flex:none;width:400px;min-height:0;display:flex;flex-direction:column;gap:20px;overflow:hidden auto;scrollbar-width:none}.bk0{flex:none;align-self:flex-start;display:flex;align-items:center;gap:8px;height:46px;padding:0 20px 0 13px;border-radius:23px;background:var(--soft);font-weight:500}.dt{flex:none;display:flex;align-items:center;gap:20px}.dt .big{font-size:150px;line-height:.84}.dt h2{font-size:34px;line-height:1.15}.dt p{color:var(--dim)}
+.ws{flex:none;display:flex;align-items:center;gap:2px}.wa{display:grid;place-items:center;width:30px;height:48px;color:var(--dim)}.wa .ic{width:17px;height:17px}.wk{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0;border-radius:18px;font-size:13px;color:var(--dim)}.wk b{font-size:18px;font-weight:500;color:var(--ink)}.wk.has b{text-decoration:underline;text-decoration-color:var(--sand);text-decoration-thickness:3px;text-underline-offset:6px}.wk.on,.wk.on b{background:var(--sand);color:var(--bg);text-decoration-color:var(--bg)}.wk.over{box-shadow:inset 0 0 0 2px var(--sand)}
+.fm{flex:none;margin-top:auto;display:flex;flex-direction:column;gap:10px;padding:18px;border-radius:28px;background:rgba(255,255,255,.06)}.fm h3{font-size:20px;font-weight:500}.fm input,.fm select,.fie input{width:100%;min-width:0;height:48px;padding:0 14px;border:0;border-radius:18px;background-color:rgba(255,255,255,.09);font-size:16px;color:var(--ink);color-scheme:dark}select{-webkit-appearance:none;appearance:none}option{color:#111}.fl{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:15px;color:var(--dim);white-space:nowrap}.tm{display:flex;gap:8px}.tm input{padding:0 10px}.alld,.kd button{border-radius:18px;background:rgba(255,255,255,.09);font-size:14px;font-weight:500}.alld{flex:none;margin-left:auto;padding:0 18px;min-height:48px}.alld.on,.kd .on{background:var(--sand);color:var(--bg)}.kd{display:flex;gap:6px}.kd button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:58px}
+.ac{display:flex;flex-wrap:wrap;gap:8px}.ok,.no{flex:1;display:grid;place-items:center;min-height:48px;padding:0 16px;border-radius:24px;white-space:nowrap}.no{background:rgba(255,255,255,.09);font-weight:500}.can{display:none}.show .can{display:grid}.plus{display:none}
+.rt{flex:1;min-width:0;display:flex;flex-direction:column}.ad{flex:none;display:flex;flex-wrap:wrap;gap:6px;padding:0 0 16px 66px}.adi{display:flex;align-items:center;gap:9px;max-width:100%;min-height:40px;padding:0 16px 0 12px;border-radius:20px;background:rgba(232,217,184,.15);font-weight:500;touch-action:none}.adi .ic{width:18px;height:18px;color:var(--sand)}.adi .ck .ic{width:14px;height:14px;color:inherit}.adi>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.adi.dn>span:last-child{text-decoration:line-through;color:var(--dim)}
+.tk{position:relative;flex:1;margin-top:8px}.hr{position:absolute;left:62px;right:0;border-top:1px solid rgba(241,236,225,.12)}.hr>span{position:absolute;left:-62px;top:-.75em;font-size:14px;line-height:1.5;color:var(--dim)}.lay{position:absolute;left:66px;right:0;top:0;bottom:0;pointer-events:none}
+.bk{position:absolute;display:flex;align-items:flex-start;gap:12px;min-height:23px;padding:7px 16px;overflow:hidden;border:solid #1c1c1b;border-width:1px 4px 1px 0;border-radius:18px;background:#3a3731;pointer-events:auto;touch-action:none}.bk .ic{width:20px;height:20px;margin-top:1px;color:var(--sand)}.bk .ic:last-child{width:15px;height:15px;margin:4px 0 0 auto;color:var(--dim)}.bk b{font-size:18px;font-weight:500;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bk>span{flex:none;font-size:14px;line-height:22px;color:#c9c2b3}.bk.sh{padding-top:4px}.bk.xs{align-items:center;padding-top:0;padding-bottom:0;border-radius:11px}.bk.xs b{font-size:15px}.bk.xs>span{font-size:13px}.bk.xs .ic{width:15px;height:15px;margin-top:0}.bk.sel{box-shadow:inset 0 0 0 2px var(--sand)}.bk.lift{z-index:4;background:#554f43;cursor:grabbing}
+.gh{position:absolute;left:0;right:4px;min-height:23px;display:flex;align-items:center;padding:0 16px;border:2px dashed var(--sand);border-radius:16px;color:var(--sand);font-size:16px;font-weight:500;overflow:hidden}.nl{position:absolute;left:62px;right:0;border-top:2px solid var(--sand);pointer-events:none}.nl>span{position:absolute;left:-62px;top:-.85em;padding:0 5px;border-radius:7px;background:var(--sand);color:var(--bg);font-size:13px;line-height:1.55;font-weight:600}.nl:after{content:"";position:absolute;right:0;top:-6px;width:10px;height:10px;border-radius:50%;background:var(--sand)}
+.fly{position:fixed;z-index:20;transform:translate(12px,-50%);padding:7px 16px;border-radius:18px;background:var(--sand);color:var(--bg);font-weight:500;pointer-events:none}
+/* courbes */
+.seg{display:flex;gap:6px}.seg button{flex:1;min-height:46px;padding:0 16px;border-radius:24px;background:rgba(255,255,255,.07);font-size:15px;font-weight:500;text-align:center;white-space:nowrap}.seg .on{background:var(--sand);color:var(--bg)}.seg.sm button{min-height:42px;font-size:14px;padding:0 8px}
+.cp{flex:1;display:flex;flex-direction:column;padding:26px}.ctop{display:flex;justify-content:space-between;gap:20px}.ctop .seg:first-child{flex:0 1 560px}.len{flex:none}.ph{display:flex;align-items:flex-end;justify-content:space-between;margin:18px 0 14px}.val{font-size:92px;line-height:.95;font-weight:200;letter-spacing:-.06em}.wh{font-size:18px;color:var(--dim)}
+.chart{position:relative;flex:1;min-height:0;margin-right:52px}.gl i{white-space:nowrap}.bars{position:absolute;inset:0;display:flex}.bar{position:relative;flex:1;min-width:0;height:100%}.bar:disabled{cursor:default}.bar i{position:absolute;left:14%;right:14%;bottom:0;max-width:64px;margin:0 auto;border-radius:9px 9px 3px 3px;background:rgba(241,236,225,.24);transform-origin:50% 100%;transition:height .35s,background .12s}.bar.on i{background:var(--sand)}.bar b{position:absolute;left:50%;width:14px;height:14px;transform:translate(-50%,50%);border-radius:50%;background:#8a8579}.bar.on b{width:20px;height:20px;background:var(--sand)}.ln{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.ln path{fill:none;stroke:var(--sand);stroke-width:2.5;stroke-linejoin:round}.gl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}.gl i,.goal i{position:absolute;left:calc(100% + 9px);top:-.7em;font-style:normal;font-size:13px;color:var(--dim)}.goal{position:absolute;left:0;right:0;z-index:1;border-top:1.5px dashed rgba(241,236,225,.6);pointer-events:none}.goal i{left:0;white-space:nowrap;top:-23px;padding:1px 9px;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:600}.mid{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.axis{display:flex;justify-content:space-between;margin-right:52px;padding:9px 0 16px;font-size:14px;color:var(--dim)}.wk7 span{flex:1;text-align:center}.stats{display:flex;gap:10px}.stats div{flex:1;min-width:0;padding:13px 20px;border-radius:22px;background:rgba(255,255,255,.06)}.stats b{display:block;font-size:26px;line-height:1.2;font-weight:300;letter-spacing:-.03em;color:var(--sand)}.stats span{font-size:14.5px;color:var(--dim)}
+/* listes */
+.sub{display:none}.ls{flex:1;min-height:0;display:grid;grid-template-columns:1.55fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr));gap:14px}.ls .pan{display:flex;flex-direction:column;padding:26px 28px 14px}.l1{grid-row:1/3}.ls h2{display:flex;justify-content:space-between;align-items:baseline;font-size:38px;line-height:1.1}.clr{min-height:40px;font-size:15px;font-weight:500;letter-spacing:0;color:var(--dim)}
+.flt{flex:none;display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}.flt button{min-height:42px;padding:0 16px;border-radius:21px;background:rgba(255,255,255,.07);font-size:15px;font-weight:500}.flt b{margin-left:8px;font-weight:400;opacity:.65}.flt .on{background:var(--sand);color:var(--bg)}
+.fis{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding-bottom:12px}.fi{flex:none;border-radius:24px;background:rgba(255,255,255,.05)}.fih{width:100%;display:grid;grid-template-columns:minmax(0,1.5fr) 116px minmax(0,1fr) minmax(0,1.25fr);align-items:center;gap:14px;min-height:66px;padding:0 20px}.fn{font-size:21px;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fs{justify-self:start;padding:5px 13px;border-radius:15px;background:rgba(255,255,255,.09);font-size:14px;font-weight:500;white-space:nowrap}.s2 .fs{background:var(--sand);color:var(--bg)}.s3 .fs{box-shadow:inset 0 0 0 1.5px var(--sand);background:none;color:var(--sand)}.fd,.fr{font-size:15px;color:var(--dim)}.s2 .fr{color:var(--sand)}.s4 .fih{opacity:.5}.fie{display:flex;flex-direction:column;gap:10px;padding:4px 18px 18px}.fie .flt{margin:0}.fie .tm{flex-wrap:wrap}.fie .fl{flex:1 1 240px}.fie input:disabled{opacity:.4}.fie .no{flex:0 1 auto}
+/* message, connexion */
+.toast{position:absolute;left:50%;bottom:calc(max(env(safe-area-inset-bottom),16px) + 88px);z-index:12;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:6px 8px 6px 20px;border-radius:26px;background:var(--ink);color:var(--bg);font-size:15px;font-weight:500;animation:up .25s ease-out}.toast button{min-height:42px;padding:0 16px;border-radius:21px;background:rgba(22,22,22,.1);font-weight:600}@keyframes up{from{opacity:0;transform:translate(-50%,20px)}}
+.ov{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(10,10,10,.6);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}.sht{width:100%;max-width:440px;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:30px;border-radius:32px;background:#232322;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}.sht h2{font-size:34px;line-height:1.1}.sht p{color:var(--dim)}.sht .msg{min-height:22px;color:var(--ink)}.sht form{display:flex;flex-direction:column;gap:12px}.sht label{display:flex;flex-direction:column;gap:6px;font-size:15px;color:var(--dim)}.sht input{height:52px;padding:0 18px;border:0;border-radius:20px;background:rgba(255,255,255,.09);color:var(--ink);font-size:17px;color-scheme:dark}
+@media (hover:hover){.rd:hover{background:var(--sand);color:var(--bg)}.dy:hover{background:rgba(255,255,255,.05);border-radius:16px}.ni:hover,.wk:not(.on):hover,.fih:hover,.dbt:hover,.del:hover,.lnk:hover{background:rgba(255,255,255,.06)}.fih:hover{border-radius:24px}.hr:hover{background:rgba(255,255,255,.05)}.rb:hover,.td:hover,.bk0:hover,.no:hover{background:rgba(255,255,255,.15)}.q3{transition:background .2s}.q3:hover{background:rgba(255,255,255,.085)}}
+@media (min-width:761px) and (max-height:960px){.tight .dt{display:none}}
+@media (min-width:761px) and (max-height:820px){.dt .big{font-size:110px}.dl{gap:14px}.mt .big{font-size:96px}.wl{margin-top:12px}.big{font-size:160px}}
+@media (min-width:761px) and (max-width:1180px){.dl{width:330px}.nx{width:260px}.big{font-size:130px}.rd{width:52px;height:52px}.md{font-size:66px}.un{font-size:20px}.hm .pan{padding:20px}.fih{grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr)}.fd{display:none}.dv{gap:24px}.kd button{font-size:12.5px}}
+@media (max-width:760px){
+main{top:calc(env(safe-area-inset-top) + 10px);left:10px;right:10px;bottom:calc(max(env(safe-area-inset-bottom),10px) + 78px)}.view{gap:10px}.pan{border-radius:28px}
+.tabs{left:10px;right:10px;transform:none;bottom:max(env(safe-area-inset-bottom),10px);padding:6px}.tabw{height:56px}.tab{flex:1;width:auto}.toast{bottom:calc(max(env(safe-area-inset-bottom),10px) + 78px);width:max-content}
+.hd{padding:4px 10px 0;gap:10px}.hd h1,.clk{font-size:28px}.syn{min-height:40px;font-size:14px;padding:0 4px}.syn.st-out{padding:0 16px}.un{font-size:16px;margin-left:6px}.none{font-size:16px}
+.hm{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.1fr) auto auto minmax(0,1fr);gap:10px}.q1,.hm .q2{grid-row:auto;grid-column:auto}.hm .q1{position:relative;padding:14px 18px 4px}.qh{gap:16px;padding-top:6px}.big{font-size:80px}.qd{font-size:15px}.qd b{font-size:22px}.adb{position:absolute;right:16px;top:14px;min-height:44px;padding:0 20px;font-size:15px}.trs{margin:6px 0 0}.tr{grid-template-columns:36px 1fr auto;gap:12px;padding:6px 0}.trs .ti{width:36px;height:36px}.trs .ic{width:18px;height:18px}.tn{font-size:18px}.th{font-size:15.5px}.more{padding:4px 0 6px;font-size:14px}
+.hm .q2{padding:8px 10px;gap:4px}.rd{flex:1;max-width:46px;width:auto;height:auto;aspect-ratio:1}.rd .ic{width:19px;height:19px}
+.hm .q3{display:grid;grid-template-columns:1fr auto;align-items:baseline;padding:12px 18px}.pt{font-size:15px}.md{margin:0;font-size:46px}.mcs{grid-column:1/3;margin-top:8px;flex-direction:row;justify-content:space-between}.mc{flex-direction:column-reverse;gap:1px;padding:0;border:0;font-size:12.5px}.mc b{font-size:20px}.mc small{font-size:12.5px}
+.hm .q4{padding:12px 16px 0}.tdf{margin:8px 0 4px}.inp{height:46px}.inp>input{font-size:16px;padding-left:16px}.rnd{width:46px;height:46px}.tck{min-height:46px;padding:5px 0 5px 2px;font-size:16.5px;gap:12px}.ck{width:21px;height:21px}.dbt{font-size:14px;height:44px}
+.v-cal{flex-direction:column}.mo{padding:16px 12px 8px}.mh{align-items:center;padding-left:6px}.mt{gap:12px;align-items:center}.mt .big{font-size:76px}.mh h2{font-size:27px}.mh h2>span{font-size:17px}.nv{gap:4px}.rb{width:44px;height:44px}.td{height:44px;padding:0 13px;font-size:13.5px}.wl{margin:12px 0 4px;font-size:12.5px;text-align:center}.wl span{padding:0}.dy{align-items:center;padding:4px 0 0}.nb{align-self:center;font-size:19px;height:31px;min-width:31px}.now .nb{font-size:17px}.evs{flex-direction:row;gap:2px}.ev{padding:0;background:none;border-radius:0}.ev .ic{width:15px;height:15px;stroke-width:2.1}.ev>span,.rest{display:none}
+.nx{width:auto;padding:12px 10px 8px}.nx h3{margin:0 0 2px 8px;font-size:15px}.ni{grid-template-columns:36px 1fr auto;column-gap:12px;align-items:center;padding:5px 8px}.ni .ti{grid-row:auto;width:36px;height:36px}.ni .ic{width:18px;height:18px}.ni:nth-child(n+3){display:none}.nt{align-self:center;font-size:17px}
+.dv{flex-direction:column;gap:12px;padding:14px 14px 10px}.dl{display:contents}.bk0{height:44px}.dt{order:1;gap:14px;padding-left:4px}.dt .big{font-size:74px}.dt h2{font-size:26px}.dt p{font-size:15px}.ws{order:2}.wa{width:24px}.wk{padding:5px 0;min-height:48px}.rt{order:3;min-height:0}.dv .hid{display:none}.ad{padding:0 0 12px 40px;max-height:98px;overflow:auto}.adi{min-height:38px;font-size:15px}.hr{left:36px}.hr>span{left:-36px;font-size:12.5px}.hr.odd>span{display:none}.lay{left:40px}.nl{left:36px}.nl>span{left:-38px}.bk{padding:3px 12px;gap:9px;border-radius:12px}.bk .ic{width:17px;height:17px}.bk b{font-size:15px}.bk>span{font-size:12.5px;line-height:18px}.bk.sh{padding-top:1px}
+.dv:has(.fm.show) .bk{padding-top:0;padding-bottom:0}.fm{display:none;order:4;margin:0;padding:12px;gap:8px}.fm.show{display:flex;animation:fup .28s cubic-bezier(.2,.9,.2,1)}@keyframes fup{from{transform:translateY(40px);opacity:0}}.fm h3{display:none}.fm input,.fm select,.alld{height:46px;min-height:46px}.kd button{min-height:50px;font-size:13px}.kd .ic{width:19px;height:19px}.chart,.axis{margin-right:42px}.fm .ac{flex-wrap:nowrap}.fm .ac>*{padding:0 6px;font-size:15px}.plus{display:block;position:absolute;right:14px;top:14px;height:44px;padding:0 20px;border-radius:22px;font-size:15px}
+.cp{padding:16px}.ctop{flex-direction:column;gap:8px}.ctop .seg:first-child{flex:none}.seg button{padding:0 8px}.len button{min-height:40px;font-size:14px}.ph{margin:14px 0 12px}.val{font-size:62px}.wh{font-size:15.5px}.bar i{border-radius:6px 6px 2px 2px}.bar b{width:11px;height:11px}.bar.on b{width:17px;height:17px}.stats{gap:6px}.stats div{padding:10px 11px;border-radius:18px}.stats b{font-size:18px}.stats span{display:block;font-size:12.5px;line-height:1.3}.axis{padding:7px 0 10px;font-size:13px}
+.sub{display:flex;flex:none}.ls{display:block}.ls .pan{display:none;height:100%;padding:18px 16px 4px}.at-stage .l1,.at-todo .l2,.at-buy .l3{display:flex!important}.ls h2{font-size:28px}.flt button{min-height:40px;padding:0 13px;font-size:14px}.fih{grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;min-height:70px;padding:10px 16px}.fn{font-size:19px}.fd,.fr{font-size:14px}.fr:empty{display:none}.fr{text-align:right}.fd{white-space:nowrap}.fie{padding:2px 14px 14px}.fie .fl{flex-basis:100%}
+.sht{padding:24px}}
+@media (max-width:760px) and (max-height:700px){.hm .q1{padding-top:10px}.big{font-size:60px}.dt .big{font-size:56px}.mt .big{font-size:60px}.tdf{margin-top:4px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-*{-webkit-tap-highlight-color:transparent}
-button{touch-action:manipulation}
 </style>
 </head>
 <body>
 <div id="app"></div>
-<template id="tpl">
-<div ref="{{root}}" style="min-height: 100vh; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 14px) clamp(12px, 2vw, 28px) calc(env(safe-area-inset-bottom) + 40px); background: #0a0a0b; color: #f4f4f5; font-family: 'Schibsted Grotesk', system-ui, sans-serif; font-size: 15px; line-height: 1.4; overflow-x: hidden">
-<div style="max-width: 1440px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
-
-<header style="position: relative; overflow: hidden; min-height: 250px; border-radius: 28px; background: {{sky.bg}}; color: {{sky.fg}}; transition: background 1.2s, color 1.2s; display: flex; flex-direction: column; justify-content: space-between; gap: 20px; padding: 28px clamp(18px, 3vw, 36px); box-sizing: border-box">
-<div aria-hidden="true" style="position: absolute; inset: 0; opacity: {{sky.stars}}; transition: opacity 1.2s">
-<sc-for list="{{stars}}" as="st" hint-placeholder-count="12"><span style="position: absolute; left: {{st.x}}; top: {{st.y}}; width: 4px; height: 4px; border-radius: 2px; background: #ffffff; animation: twinkle {{st.d}} infinite"></span></sc-for>
-</div>
-<button type="button" onClick="{{nextSky}}" class="orb" aria-label="Changer le moment de la journée" style="position: absolute; left: {{sky.x}}; top: {{sky.y}}; width: 92px; height: 92px; border: 0; padding: 0; border-radius: 50%; background: {{sky.orb}}; box-shadow: inset {{sky.moon}} 0 0 {{sky.shade}}; cursor: pointer; transition: left 1.2s cubic-bezier(.4,1.2,.5,1), top 1.2s cubic-bezier(.4,1.2,.5,1), background 1.2s, box-shadow 1.2s"></button>
-<svg aria-hidden="true" viewBox="0 0 1440 160" preserveAspectRatio="none" style="position: absolute; left: 0; right: 0; bottom: -2px; width: 100%; height: 63%; pointer-events: none">
-<path d="M0 90 L160 30 L300 84 L470 12 L660 92 L850 34 L1010 80 L1190 8 L1440 86 V160 H0Z" style="fill: {{sky.far}}; transition: fill 1.2s"></path>
-<path d="M0 120 C220 70 420 140 700 104 S1180 78 1440 116 V160 H0Z" style="fill: {{sky.near}}; transition: fill 1.2s"></path>
-</svg>
-<div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none">
-<sc-for list="{{flakes}}" as="f" hint-placeholder-count="18"><span style="position: absolute; top: 0; left: {{f.x}}; width: {{f.s}}; height: {{f.s}}; border-radius: 50%; background: #ffffff; animation: fall {{f.d}} linear {{f.w}} infinite backwards"></span></sc-for>
-</div>
-<div style="position: relative; pointer-events: none">
-<p style="margin: 0; font-size: 17px; font-weight: 600">{{sky.hello}} Enzo, il est {{clock}}</p>
-<h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: clamp(38px, 5.4vw, 68px); line-height: 1.02; font-weight: 800; letter-spacing: -0.02em">{{today}}</h1>
-</div>
-<div style="position: relative; display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
-<div data-input style="flex: 0 1 580px; min-width: 0; box-sizing: border-box; display: flex; gap: 6px; padding: 6px; border: 2px solid #14120c; border-radius: 20px; background: #ffffff">
-<input aria-label="Nouvelle note" value="{{noteText}}" onChange="{{typeNote}}" onKeyDown="{{keyNote}}" onPaste="{{pasteNote}}" enterkeyhint="done" placeholder="Une idée, un lien, un truc à faire…" style="flex: 1; min-width: 0; height: 46px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 12px; background: #ffffff; color: #14120c; font-size: 16px">
-<button type="button" onClick="{{addNote}}" style="height: 46px; padding: 0 20px; border: 0; border-radius: 12px; background: #14120c; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Noter</button>
-</div>
-<button type="button" onClick="{{openSheet}}" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border: 2px solid #14120c; border-radius: 16px; background: {{sync.bg}}; color: #14120c; font-size: 14px; font-weight: 700; cursor: pointer; transition: background .5s"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 4px; background: {{sync.dot}}"></span>{{sync.label}}</button>
-</div>
-</header>
-
-<nav aria-label="Raccourcis" class="dock" style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px clamp(4px, 1vw, 14px); padding: 6px 0">
-<sc-for list="{{links}}" as="l" hint-placeholder-count="8">
-<a href="{{l.url}}" target="_blank" rel="noopener" style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; text-decoration: none; font-size: 13px; font-weight: 600; text-align: center">
-<span aria-hidden="true" style="display: grid; place-items: center; width: 56px; height: 56px; border-radius: 17px; background: {{l.c}}"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#14120c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{l.d}}"></path></svg></span>{{l.name}}</a>
-</sc-for>
-</nav>
-
-<main style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: stretch">
-
-<section data-tile="cal" class="tile wide" aria-label="Calendrier" style="position: relative; z-index: 1; min-width: 0; grid-column: span 8; grid-row: span 2">
-<div data-bg style="position: absolute; inset: 0; border-radius: 28px; background: #19191d"></div>
-<div data-body style="position: relative; box-sizing: border-box; padding: clamp(14px, 2vw, 24px); display: flex; flex-direction: column; gap: 12px">
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px">
-<h2 style="margin: 0; margin-right: auto; font-family: 'Bricolage Grotesque', sans-serif; font-size: 30px; line-height: 1.1; font-weight: 800; letter-spacing: -0.01em">{{monthName}}</h2>
-<button type="button" onClick="{{prevMonth}}" aria-label="Mois précédent" style="width: 44px; height: 44px; border: 0; border-radius: 14px; background: #2b2b31; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg></button>
-<button type="button" onClick="{{nextMonth}}" aria-label="Mois suivant" style="width: 44px; height: 44px; border: 0; border-radius: 14px; background: #2b2b31; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg></button>
-</div>
-<div aria-hidden="true" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding-left: 4px; color: #b4b4bd; font-size: 13px; font-weight: 600"><span>Lun</span><span>Mar</span><span>Mer</span><span>Jeu</span><span>Ven</span><span>Sam</span><span>Dim</span></div>
-<div class="{{calCls}}" style="position: relative; min-height: {{calMin}}">
-<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
-<sc-for list="{{days}}" as="d" hint-placeholder-count="35">
-<button type="button" class="cell" data-key="{{d.key}}" onClick="{{d.pick}}" aria-label="{{d.label}}" style="min-height: 92px; min-width: 0; box-sizing: border-box; padding: 9px; border: 0; border-radius: 16px; background: {{d.bg}}; color: {{d.fg}}; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; justify-content: flex-start">
-<span data-num style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 18px; line-height: 1.15; font-weight: 700">{{d.day}}</span>
-<sc-for list="{{d.shown}}" as="e" hint-placeholder-count="1"><span class="chip" style="display: block; padding: 2px 7px; border-radius: 7px; background: {{e.color}}; color: #14120c; font-size: 12px; font-weight: 700; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{e.title}}</span></sc-for>
-<sc-if value="{{d.more}}"><span style="font-size: 12px; line-height: 1.2; font-weight: 700">+{{d.more}}</span></sc-if>
-</button>
-</sc-for>
-</div>
-<sc-if value="{{dayOpen}}" hint-placeholder-val="{{ false }}">
-<div data-day style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; border-radius: 16px; background: {{day.color}}; color: #14120c; transition: background .5s; z-index: 4">
-<div data-dayin style="box-sizing: border-box; min-height: 100%; padding: clamp(16px, 2.4vw, 28px); display: flex; flex-wrap: wrap; gap: 16px 36px; align-content: flex-start">
-<div style="flex: 1 1 180px; display: flex; flex-direction: column; align-items: flex-start">
-<span data-late style="font-size: 18px; font-weight: 700">{{day.week}}</span>
-<span data-bignum aria-hidden="true" style="display: inline-flex; font-family: 'Bricolage Grotesque', sans-serif; font-size: clamp(90px, 13vw, 170px); line-height: 1; font-weight: 800; letter-spacing: -0.04em; transform-origin: 0 0">
-<sc-for list="{{day.digits}}" as="g" hint-placeholder-count="2"><span style="display: flex; justify-content: center; width: {{g.w}}; height: 1em; overflow: hidden; transition: width .5s"><span style="display: block; flex: none; text-align: center; white-space: pre; transform: {{g.y}}; transition: transform .7s cubic-bezier(.3,1.25,.4,1)">{{reel}}</span></span></sc-for>
-</span>
-<span data-late style="font-size: 18px; font-weight: 700">{{day.month}}</span>
-<div data-late style="display: flex; gap: 8px; margin-top: 16px">
-<button type="button" onClick="{{day.prev}}" aria-label="Jour précédent" style="width: 48px; height: 48px; border: 0; border-radius: 15px; background: #14120c; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg></button>
-<button type="button" onClick="{{day.next}}" aria-label="Jour suivant" style="width: 48px; height: 48px; border: 0; border-radius: 15px; background: #14120c; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg></button>
-<button type="button" data-close onClick="{{day.close}}" style="height: 48px; padding: 0 18px; border: 0; border-radius: 15px; background: #14120c; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Fermer</button>
-</div>
-</div>
-<div data-late style="flex: 999 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
-<sc-for list="{{day.events}}" as="e" hint-placeholder-count="2">
-<div data-ev="{{e.id}}" style="display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 16px 0 16px; border-radius: 16px; background: #ffffff">
-<span aria-hidden="true" style="width: 14px; height: 14px; flex: none; border-radius: 5px; background: {{e.color}}"></span>
-<span style="flex: 1; min-width: 0; font-size: 17px; font-weight: 700">{{e.title}}</span>
-<span style="font-weight: 600; font-variant-numeric: tabular-nums">{{e.when}}</span>
-<sc-if value="{{e.remove}}"><button type="button" onClick="{{e.remove}}" aria-label="{{e.rm}}" style="width: 44px; height: 44px; border: 0; background: transparent; color: #14120c; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></sc-if>
-</div>
-</sc-for>
-<sc-if value="{{day.empty}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 14px 0; font-size: 17px; font-weight: 600">Rien de prévu, journée libre.</p></sc-if>
-<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px">
-<sc-for list="{{kinds}}" as="k" hint-placeholder-count="4"><button type="button" onClick="{{k.pick}}" aria-pressed="{{k.on}}" style="min-height: 44px; padding: 0 14px; border: 2px solid #14120c; border-radius: 14px; background: {{k.bg}}; color: {{k.fg}}; font-size: 14px; font-weight: 700; cursor: pointer">{{k.name}}</button></sc-for>
-</div>
-<div style="display: flex; flex-wrap: wrap; gap: 6px">
-<input aria-label="Nouvel événement" value="{{evText}}" onChange="{{typeEv}}" onKeyDown="{{keyEv}}" enterkeyhint="done" placeholder="Ajouter quelque chose" style="flex: 1 1 150px; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px">
-<input type="time" aria-label="Heure" value="{{evTime}}" onChange="{{typeTime}}" style="height: 48px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px">
-<button type="button" onClick="{{addEv}}" style="height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: #14120c; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Ajouter</button>
-</div>
-</div>
-</div>
-</div>
-</sc-if>
-</div>
-</div>
-</section>
-
-<section data-tile="sport" data-open="{{L.sport.open}}" class="{{L.sport.cls}}" aria-label="Sport" style="position: relative; z-index: {{L.sport.z}}; min-width: 0; grid-column: {{L.sport.col}}; order: {{L.sport.order}}; color: #14120c">
-<div data-bg style="position: absolute; inset: 0; border-radius: 28px; background: {{sport.color}}; transition: background .6s"></div>
-<div data-body style="position: relative; height: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-wrap: wrap; gap: 16px 40px">
-<div style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
-<div data-flip="sp-h" style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px">
-<div><p style="margin: 0; font-weight: 700">{{sport.progress}}</p><h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 52px; line-height: 1; font-weight: 800; letter-spacing: -0.02em">{{sport.name}}</h2></div>
-<button type="button" onClick="{{L.sport.toggle}}" aria-label="{{L.sport.label}}" aria-expanded="{{L.sport.isOpen}}" style="width: 48px; height: 48px; flex: none; border: 0; border-radius: 16px; background: #14120c; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="transform: {{L.sport.rot}}; transition: transform .5s cubic-bezier(.3,1.6,.5,1)"><path d="M12 5v14M5 12h14"></path></svg></button>
-</div>
-<div data-flip="sp-bar" aria-hidden="true" style="flex: 1 1 110px; min-height: 110px; display: grid; place-items: center">
-<div style="display: flex; align-items: center; width: 100%; max-width: 340px; animation: rep 2.6s ease-in-out infinite">
-<span style="width: 18px; height: 10px; border-radius: 5px 0 0 5px; background: #14120c"></span>
-<sc-for list="{{platesL}}" as="p" hint-placeholder-count="6"><span style="width: {{p.w}}; height: {{p.h}}; margin: 0 {{p.m}}; flex: none; border-radius: 6px; background: #14120c; transition: width .5s cubic-bezier(.3,1.7,.5,1), height .5s cubic-bezier(.3,1.7,.5,1)"></span></sc-for>
-<span style="flex: 1; height: 10px; background: #14120c"></span>
-<sc-for list="{{platesR}}" as="p" hint-placeholder-count="6"><span style="width: {{p.w}}; height: {{p.h}}; margin: 0 {{p.m}}; flex: none; border-radius: 6px; background: #14120c; transition: width .5s cubic-bezier(.3,1.7,.5,1), height .5s cubic-bezier(.3,1.7,.5,1)"></span></sc-for>
-<span style="width: 18px; height: 10px; border-radius: 0 5px 5px 0; background: #14120c"></span>
-</div>
-</div>
-<div data-flip="sp-tabs" style="position: relative; display: grid; grid-template-columns: repeat(3, 1fr); padding: 5px; border-radius: 17px; background: rgba(20,18,12,.16)">
-<span aria-hidden="true" style="position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 3); border-radius: 13px; background: #14120c; transform: {{sport.slide}}; transition: transform .5s cubic-bezier(.3,1.4,.5,1)"></span>
-<sc-for list="{{sports}}" as="s" hint-placeholder-count="3"><button type="button" onClick="{{s.pick}}" aria-pressed="{{s.on}}" style="position: relative; min-height: 46px; border: 0; background: transparent; color: {{s.fg}}; font-size: 15px; font-weight: 700; cursor: pointer">{{s.name}}</button></sc-for>
-</div>
-</div>
-<sc-if value="{{L.sport.isOpen}}" hint-placeholder-val="{{ false }}">
-<div style="flex: 2 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px">
-<sc-for list="{{sport.exos}}" as="x"><button type="button" class="lift" data-late data-exo="{{$index}}" onClick="{{x.toggle}}" aria-pressed="{{x.on}}" aria-label="{{x.label}}" style="display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 16px; border: 2px solid #14120c; border-radius: 18px; background: {{x.bg}}; color: {{x.fg}}; font-size: 16px; font-weight: 700; text-align: left; cursor: pointer"><span style="flex: 1; min-width: 0">{{x.name}}</span><sc-if value="{{sport.edit}}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></sc-if></button></sc-for>
-</div>
-<sc-if value="{{sport.edit}}">
-<form data-late onSubmit="{{addExo}}" style="display: flex; gap: 6px; margin: 0"><input aria-label="Nouvel exercice" value="{{exoText}}" onChange="{{typeExo}}" placeholder="Ajouter un exo" style="flex: 1; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px"><button type="submit" style="height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: #14120c; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Ajouter</button></form>
-</sc-if>
-<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px">
-<a data-late href="https://enzolme.github.io/muscu/" target="_blank" rel="noopener" style="display: flex; align-items: center; min-height: 48px; padding: 0 20px; border-radius: 16px; background: #14120c; color: #ffffff; text-decoration: none; font-weight: 700">Ouvrir le Carnet de muscu</a>
-<sc-if value="{{sport.free}}"><button data-late type="button" onClick="{{toggleEdit}}" style="min-height: 48px; padding: 0 20px; border: 2px solid #14120c; border-radius: 16px; background: transparent; color: #14120c; font-size: 15px; font-weight: 700; cursor: pointer">{{sport.editLabel}}</button></sc-if>
-</div>
-<sc-if value="{{sport.linked}}"><p data-late style="margin: 0; font-weight: 600">Relié au Carnet de muscu : les exos se cochent tout seuls.</p></sc-if>
-</div>
-</sc-if>
-</div>
-</section>
-
-<section data-tile="count" class="tile" aria-label="Comptes à rebours" style="position: relative; z-index: 1; min-width: 0; grid-column: span 4; color: #14120c">
-<div data-bg style="position: absolute; inset: 0; border-radius: 28px; background: #b9a0ff"></div>
-<div data-body style="position: relative; height: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px">
-<sc-if value="{{count.none}}"><h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 28px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em">Comptes à rebours</h2><p style="margin: 0; font-size: 16px; font-weight: 600">Ajoute un événement « Important » dans le calendrier, le décompte démarre ici.</p></sc-if>
-<sc-if value="{{count.has}}"><div style="display: flex; align-items: flex-end; gap: 12px">
-<span aria-hidden="true" style="display: inline-flex; font-family: 'Bricolage Grotesque', sans-serif; font-size: 112px; line-height: 1; font-weight: 800; letter-spacing: -0.04em">
-<sc-for list="{{count.digits}}" as="g" hint-placeholder-count="2"><span style="display: flex; justify-content: center; width: {{g.w}}; height: 1em; overflow: hidden; transition: width .5s"><span style="display: block; flex: none; text-align: center; white-space: pre; transform: {{g.y}}; transition: transform .8s cubic-bezier(.3,1.25,.4,1)">{{reel}}</span></span></sc-for>
-</span>
-<h2 style="margin: 0 0 16px; font-size: 18px; line-height: 1.25; font-weight: 700">{{count.word}}<br>{{count.name}}</h2>
-</div></sc-if>
-<div style="display: flex; flex-wrap: wrap; gap: 6px">
-<sc-for list="{{counts}}" as="c" hint-placeholder-count="3"><button type="button" onClick="{{c.pick}}" aria-pressed="{{c.on}}" style="flex: 1 1 auto; min-height: 46px; padding: 0 12px; border: 0; border-radius: 14px; background: {{c.bg}}; color: {{c.fg}}; font-size: 14px; font-weight: 700; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{c.short}}</button></sc-for>
-</div>
-</div>
-</section>
-
-<section data-tile="notes" data-open="{{L.notes.open}}" class="{{L.notes.cls}}" aria-label="Boîte à tout" style="position: relative; z-index: {{L.notes.z}}; min-width: 0; grid-column: {{L.notes.col}}; order: {{L.notes.order}}; color: #14120c">
-<div data-bg style="position: absolute; inset: 0; border-radius: 28px; background: #ff9276"></div>
-<div data-body style="position: relative; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 14px">
-<div data-flip="no-h" style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
-<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 28px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em">Boîte à tout</h2>
-<button type="button" onClick="{{L.notes.toggle}}" aria-label="{{L.notes.label}}" aria-expanded="{{L.notes.isOpen}}" style="width: 48px; height: 48px; flex: none; border: 0; border-radius: 16px; background: #14120c; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="transform: {{L.notes.rot}}; transition: transform .5s cubic-bezier(.3,1.6,.5,1)"><path d="M12 5v14M5 12h14"></path></svg></button>
-</div>
-<div style="display: grid; grid-template-columns: {{L.notes.grid}}; gap: {{L.notes.gap}}">
-<sc-for list="{{notes}}" as="n" hint-placeholder-count="4">
-<div data-flip="n{{n.id}}" style="display: flex; align-items: center; border-radius: 16px; background: {{n.bg}}">
-<button type="button" onClick="{{n.toggle}}" aria-pressed="{{n.done}}" style="display: flex; align-items: {{L.notes.align}}; gap: 12px; min-height: {{L.notes.cardH}}; flex: 1; min-width: 0; box-sizing: border-box; padding: {{L.notes.pad}}; border: 0; border-radius: 16px; background: transparent; color: #14120c; font-size: {{L.notes.fs}}; font-weight: 600; text-align: left; cursor: pointer">
-<span aria-hidden="true" style="width: 22px; height: 22px; flex: none; box-sizing: border-box; border: 2px solid #14120c; border-radius: 8px; background: {{n.tick}}; transition: background .3s"></span>
-<span style="min-width: 0; overflow-wrap: anywhere; text-decoration: line-through 2px {{n.strike}}; transition: text-decoration-color .45s">{{n.text}}</span>
-</button>
-<sc-if value="{{n.link}}"><a href="{{n.link}}" target="_blank" rel="noopener" style="flex: none; margin-right: 8px; min-height: 40px; display: flex; align-items: center; padding: 0 12px; border-radius: 12px; background: #14120c; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none">Ouvrir</a></sc-if>
-</div>
-</sc-for>
-</div>
-<sc-if value="{{noNotes}}"><p style="margin: 0; font-size: 16px; font-weight: 600">Vide pour l’instant. Écris un truc en haut, il arrive ici.</p></sc-if>
-<sc-if value="{{hasDone}}"><button type="button" onClick="{{clearDone}}" style="align-self: flex-start; min-height: 44px; padding: 0 16px; border: 2px solid #14120c; border-radius: 14px; background: transparent; color: #14120c; font-size: 14px; font-weight: 700; cursor: pointer">Effacer les notes cochées</button></sc-if>
-</div>
-</section>
-
-<section data-tile="stage" data-open="{{L.stage.open}}" class="{{L.stage.cls}}" aria-label="Recherche de stage" style="position: relative; z-index: {{L.stage.z}}; min-width: 0; grid-column: {{L.stage.col}}; order: {{L.stage.order}}; color: #14120c">
-<div data-bg style="position: absolute; inset: 0; border-radius: 28px; background: #8fbcff"></div>
-<div data-body style="position: relative; height: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 14px">
-<div data-flip="st-h" style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
-<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 28px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em">Stage</h2>
-<button type="button" onClick="{{L.stage.toggle}}" aria-label="{{L.stage.label}}" aria-expanded="{{L.stage.isOpen}}" style="width: 48px; height: 48px; flex: none; border: 0; border-radius: 16px; background: #14120c; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="transform: {{L.stage.rot}}; transition: transform .5s cubic-bezier(.3,1.6,.5,1)"><path d="M12 5v14M5 12h14"></path></svg></button>
-</div>
-<div class="steps" style="flex: 1; display: grid; grid-template-columns: {{L.stage.grid}}; gap: 10px">
-<sc-for list="{{stages}}" as="g" hint-placeholder-count="4">
-<div style="min-width: 0; min-height: 150px; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 18px; background: rgba(20,18,12,.12)">
-<span style="font-size: 13px; line-height: 1.2; font-weight: 700"><span style="display: block; font-family: 'Bricolage Grotesque', sans-serif; font-size: 30px; line-height: 1.1; font-weight: 800">{{g.n}}</span>{{g.name}}</span>
-<sc-for list="{{g.cards}}" as="c"><div data-flip="c{{c.id}}" data-scale="1" style="box-sizing: border-box; min-width: 0; padding: {{L.stage.pad}}; border-radius: {{L.stage.rad}}; background: {{c.bg}}; color: {{c.fg}}; font-size: {{L.stage.fs}}; font-weight: 700">
-<span style="display: block; overflow: hidden; text-overflow: ellipsis; white-space: {{L.stage.wrap}}">{{c.n}}</span>
-<sc-if value="{{L.stage.isOpen}}"><span style="display: block; font-size: 13px; font-weight: 500">{{c.sub}}</span>
-<div style="display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px">
-<sc-if value="{{c.canBack}}"><button type="button" onClick="{{c.back}}" aria-label="{{c.backL}}" style="flex: 1; min-width: 40px; height: 40px; padding: 0 6px; border: 0; border-radius: 11px; background: {{c.btn}}; color: {{c.fg}}; font-size: 13px; font-weight: 700; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg></button></sc-if>
-<sc-if value="{{c.canRe}}"><button type="button" onClick="{{c.back}}" style="flex: 1; min-width: 40px; height: 40px; padding: 0 6px; border: 0; border-radius: 11px; background: {{c.btn}}; color: {{c.fg}}; font-size: 13px; font-weight: 700; cursor: pointer; display: grid; place-items: center">Relancée</button></sc-if>
-<sc-if value="{{c.canNext}}"><button type="button" onClick="{{c.next}}" aria-label="{{c.nextL}}" style="flex: 1; min-width: 40px; height: 40px; padding: 0 6px; border: 0; border-radius: 11px; background: {{c.btn}}; color: {{c.fg}}; font-size: 13px; font-weight: 700; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg></button></sc-if>
-<button type="button" onClick="{{c.del}}" aria-label="{{c.delL}}" style="flex: 1; min-width: 40px; height: 40px; padding: 0 6px; border: 0; border-radius: 11px; background: {{c.btn}}; color: {{c.fg}}; font-size: 13px; font-weight: 700; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
-</div></sc-if>
-</div></sc-for>
-</div>
-</sc-for>
-</div>
-<sc-if value="{{L.stage.isOpen}}" hint-placeholder-val="{{ false }}"><form data-late onSubmit="{{addFirm}}" style="display: flex; flex-wrap: wrap; gap: 6px; margin: 0"><input aria-label="Nouvelle entreprise" value="{{firmText}}" onChange="{{typeFirm}}" placeholder="Ajouter une entreprise" style="flex: 1 1 200px; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px"><button type="submit" style="height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: #14120c; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Ajouter</button></form>
-<p data-late style="margin: 0; font-weight: 600">Sans réponse 10 jours après l’envoi, une entreprise passe toute seule dans « À relancer ».</p></sc-if>
-</div>
-</section>
-
-<section data-tile="buy" class="{{L.buy.cls}}" aria-label="Achats" style="position: relative; z-index: 1; min-width: 0; grid-column: {{L.buy.col}}; order: 5; color: #14120c">
-<div data-bg style="position: absolute; inset: 0; border-radius: 28px; background: #8ee6ab"></div>
-<div data-body style="position: relative; height: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 14px">
-<h2 style="margin: 0; min-height: 48px; display: flex; align-items: center; font-family: 'Bricolage Grotesque', sans-serif; font-size: 28px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em">Achats</h2>
-<sc-for list="{{buyZones}}" as="z" hint-placeholder-count="2">
-<div style="flex: 1 0 auto; min-height: 78px; box-sizing: border-box; padding: 12px; border-radius: 18px; background: {{z.bg}}; color: {{z.fg}}">
-<span style="display: block; margin-bottom: 8px; font-size: 13px; font-weight: 700">{{z.name}}</span>
-<div style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{z.items}}" as="b" hint-placeholder-count="2"><button type="button" data-flip="b{{b.id}}" onClick="{{b.toggle}}" aria-label="{{b.label}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 15px; font-weight: 700; cursor: pointer">{{b.name}}</button></sc-for>
-<sc-if value="{{z.canClear}}"><button type="button" onClick="{{z.clear}}" style="min-height: 44px; padding: 0 14px; border: 2px solid #ffffff; border-radius: 14px; background: transparent; color: #ffffff; font-size: 14px; font-weight: 700; cursor: pointer">Tout reçu</button></sc-if></div>
-<sc-if value="{{z.canAdd}}"><form onSubmit="{{addBuy}}" style="display: flex; gap: 6px; margin: 8px 0 0"><input aria-label="Nouvel achat" value="{{buyText}}" onChange="{{typeBuy}}" placeholder="Ajouter un achat" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px"><button type="submit" aria-label="Ajouter l’achat" style="width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 14px; background: #14120c; color: #ffffff; cursor: pointer; display: grid; place-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button></form></sc-if>
-</div>
-</sc-for>
-</div>
-</section>
-</main>
-</div>
-<sc-if value="{{sheetOn}}">
-<div style="position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,.72)">
-<div data-sheet role="dialog" aria-modal="true" aria-label="Synchronisation" style="width: 100%; max-width: 420px; box-sizing: border-box; padding: 26px; border-radius: 28px; background: #ffd23f; color: #14120c; display: flex; flex-direction: column; gap: 14px">
-<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 32px; line-height: 1.05; font-weight: 800; letter-spacing: -0.03em">{{sheet.title}}</h2>
-<p style="margin: 0; font-size: 16px; font-weight: 500">{{sheet.text}}</p>
-<sc-if value="{{sheet.out}}">
-<form onSubmit="{{login}}" style="display: flex; flex-direction: column; gap: 10px; margin: 0">
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700">E-mail<input type="email" name="email" autocomplete="username" required value="{{email}}" onChange="{{typeEmail}}" style="height: 50px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px"></label>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700">Mot de passe<input type="password" name="password" autocomplete="current-password" required style="height: 50px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 14px; background: #ffffff; color: #14120c; font-size: 16px"></label>
-<button type="submit" style="height: 52px; border: 0; border-radius: 16px; background: #14120c; color: #ffffff; font-size: 16px; font-weight: 700; cursor: pointer">Se connecter</button>
-</form>
-</sc-if>
-<p role="status" style="margin: 0; min-height: 21px; font-weight: 700">{{sheet.msg}}</p>
-<div style="display: flex; flex-wrap: wrap; gap: 8px">
-<sc-if value="{{sheet.in}}"><button type="button" onClick="{{syncNow}}" style="flex: 1; min-height: 48px; border: 0; border-radius: 16px; background: #14120c; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">Synchroniser</button><button type="button" onClick="{{logout}}" style="flex: 1; min-height: 48px; border: 2px solid #14120c; border-radius: 16px; background: transparent; color: #14120c; font-size: 15px; font-weight: 700; white-space: nowrap; padding: 0 14px; cursor: pointer">Se déconnecter</button></sc-if>
-<button type="button" onClick="{{closeSheet}}" style="flex: 1; min-height: 48px; border: 2px solid #14120c; border-radius: 16px; background: transparent; color: #14120c; font-size: 15px; font-weight: 700; cursor: pointer">Fermer</button>
-</div>
-</div>
-</div>
-</sc-if>
-</div>
-</template>
 <script src="vendor/react.js"></script>
 <script src="vendor/react-dom.js"></script>
 <script src="app.js"></script>

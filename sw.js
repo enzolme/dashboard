@@ -1,6 +1,6 @@
 // Garde l'appli utilisable hors connexion, en prenant la dernière version dès qu'il y a du réseau.
-const CACHE = 'dashboard-v2';
-const SHELL = ['./', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/react.js', './vendor/react-dom.js', './vendor/bricolage.woff2', './vendor/schibsted.woff2'];
+const CACHE = 'dashboard-v3';
+const SHELL = ['./', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/react.js', './vendor/react-dom.js', './vendor/geist.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));

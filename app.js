@@ -1,33 +1,7 @@
 'use strict';
-/* ---------- Petit moteur d'affichage : lit le modèle #tpl de index.html ---------- */
-const TPL = document.getElementById('tpl').content;
-const ATTR = { onclick: 'onClick', onchange: 'onChange', onkeydown: 'onKeyDown', onsubmit: 'onSubmit', onpaste: 'onPaste', class: 'className', autocomplete: 'autoComplete', enterkeyhint: 'enterKeyHint', 'stroke-width': 'strokeWidth', 'stroke-linecap': 'strokeLinecap', 'stroke-linejoin': 'strokeLinejoin' };
-const look = (sc, p) => p.trim().split('.').reduce((a, k) => (a == null ? a : a[k]), sc);
-const val = (sc, t) => {
-  if (t.indexOf('{{') < 0) return t;
-  const m = t.match(/^\{\{([^}]*)\}\}$/);
-  return m ? look(sc, m[1]) : t.replace(/\{\{([^}]*)\}\}/g, (_, p) => look(sc, p) ?? '');
-};
-const css = (t) => {
-  const o = {};
-  t.split(/;\s*/).forEach((d) => { const i = d.indexOf(':'); if (i > 0) o[d.slice(0, i).trim().replace(/-(\w)/g, (_, c) => c.toUpperCase())] = d.slice(i + 1).trim(); });
-  return o;
-};
-const kids = (n, sc) => [...n.childNodes].map((c, i) => draw(c, sc, i)).filter((x) => x != null);
-function draw(n, sc, key) {
-  if (n.nodeType === 3) return /\S/.test(n.data) ? String(val(sc, n.data) ?? '') : null;
-  if (n.nodeType !== 1) return null;
-  const E = React.createElement, F = React.Fragment;
-  if (n.localName === 'sc-for') {
-    const as = n.getAttribute('as');
-    return E(F, { key }, (val(sc, n.getAttribute('list')) || []).map((x, i) => E(F, { key: x.id ?? x.key ?? i }, ...kids(n, { ...sc, [as]: x, $index: i }))));
-  }
-  if (n.localName === 'sc-if') return val(sc, n.getAttribute('value')) ? E(F, { key }, ...kids(n, sc)) : null;
-  const p = { key };
-  for (const a of n.attributes) { const k = ATTR[a.name] || a.name, v = val(sc, a.value); p[k] = k === 'style' ? css(v) : k === 'required' ? true : v; }
-  return E(n.localName, p, ...kids(n, sc));
-}
-
+const pad = (n) => String(n).padStart(2, '0');
+const keyOf = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const dateOf = (k) => { const p = k.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
 /* ---------- Données : gardées sur l'appareil, envoyées dès qu'il y a du réseau ---------- */
 const disk = (k, v) => {
   try {
@@ -41,8 +15,10 @@ const Store = {
   save() { disk('dashapp:data', this.m); },
   get(k) { const r = this.m[k]; return r && !r.v.del ? r.v : null; },
   list(p) { return Object.keys(this.m).filter((k) => k.startsWith(p) && !this.m[k].v.del).map((k) => ({ ...this.m[k].v, id: k.slice(p.length) })); },
-  put(k, v) { this.m[k] = { v, t: Date.now(), d: 1 }; this.save(); Sync.soon(900); },
-  del(k) { this.put(k, { del: 1 }); }
+  put(k, v) { if (this.log && !(k in this.log)) this.log[k] = this.m[k] ? this.m[k].v : { del: 1 }; this.m[k] = { v, t: Date.now(), d: 1 }; this.save(); Sync.soon(900); },
+  del(k) { this.put(k, { del: 1 }); },
+  // Fait une action et rend de quoi l'annuler.
+  act(f) { this.log = {}; f(); const was = this.log; this.log = null; return () => Object.keys(was).forEach((k) => this.put(k, was[k])); }
 };
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -112,7 +88,9 @@ const Sync = {
         for (const r of back || []) seen[r.key] = r.updated_at;
         Store.save(); disk('dashapp:seen', seen);
       }
+      await Nut.pull();
       disk('dashapp:last', Date.now());
+      Live.open();
       this.err = '';
       this.set('ok');
     } catch (e) {
@@ -129,176 +107,279 @@ const Sync = {
     const go = () => this.soon(100);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
     addEventListener('focus', go); addEventListener('online', go); addEventListener('offline', () => { if (this.sess()) this.set('offline'); });
-    setInterval(() => { if (!document.hidden) go(); }, 20000);
+    setInterval(() => { if (!document.hidden) go(); }, 20000); // secours si le direct est coupé
     go();
   }
 };
 
-/* ---------- Réglages d'affichage ---------- */
-const INK = '#14120c';
-const KINDS = { sport: ['Sport', '#ffd23f'], cours: ['Cours', '#8fbcff'], important: ['Important', '#ff9276'], perso: ['Perso', '#8ee6ab'] };
-const kindOf = (k) => KINDS[k] || KINDS.perso;
-const SPORTS = {
-  Push: { c: '#ffd23f', x: ['Développé incliné Smith', 'Military press', 'Développé couché', 'Extension triceps barre EZ', 'Élévations latérales', 'Extension triceps au-dessus de la tête'] },
-  Pull: { c: '#ffab5e', x: ['Rowing machine', 'Curl barre EZ poulie', 'Tirage vertical', 'Spider curl', 'Pull over', 'Crunch abdos'] },
-  Legs: { c: '#c9ef6b', x: [] }
+/* ---------- Repas et pesées de Suivi nutrition (lecture seule) ---------- */
+const Nut = {
+  c: disk('dashapp:nut') || { seen: {}, days: {}, goal: 140 },
+  async pull() {
+    const d = new Date(); d.setDate(d.getDate() - 45);
+    const list = await Sync.api('kv?select=key,updated_at&or=' + encodeURIComponent('(and(key.like.nt:day-*,key.gte.nt:day-' + keyOf(d) + '),key.eq.nt:settings)'));
+    const need = list.filter((r) => this.c.seen[r.key] !== r.updated_at).map((r) => '"' + r.key + '"');
+    if (!need.length) return;
+    const rows = await Sync.api('kv?select=key,value,updated_at&key=in.' + encodeURIComponent('(' + need.join(',') + ')'));
+    for (const r of rows) {
+      this.c.seen[r.key] = r.updated_at;
+      if (r.key === 'nt:settings') { this.c.goal = +((r.value.goals || {}).p) || 140; continue; }
+      const t = { kcal: 0, p: 0, c: 0, f: 0, sel: 0, k: 0 };
+      for (const e of r.value.entries || []) for (const k in t) t[k] += (+(e.v && e.v[k]) || 0) * (+e.g || 0) / 100;
+      this.c.days[r.key.slice(7)] = { ...t, n: (r.value.entries || []).length, kg: +r.value.kg || 0 };
+    }
+    disk('dashapp:nut', this.c);
+    Store.heard.forEach((f) => f(() => {}));
+  },
+  clear() { this.c = { seen: {}, days: {}, goal: 140 }; disk('dashapp:nut', null); }
 };
-const NAMES = Object.keys(SPORTS);
-const SKIES = [
-  { hello: 'Bonjour', bg: '#ffc49b', fg: INK, orb: '#fff0b8', x: '62%', y: '34%', far: '#ffe3cf', near: '#ffffff', stars: 0, moon: '0px', shade: '#ffffff' },
-  { hello: 'Salut', bg: '#7fcbff', fg: INK, orb: '#ffd23f', x: '76%', y: '9%', far: '#c4e7ff', near: '#ffffff', stars: 0, moon: '0px', shade: '#ffffff' },
-  { hello: 'Bonsoir', bg: '#ff8a66', fg: INK, orb: '#ffe08a', x: '86%', y: '38%', far: '#c8637a', near: '#f7d5da', stars: 0.3, moon: '0px', shade: '#ffffff' },
-  { hello: 'Bonsoir', bg: '#1b2150', fg: '#ffffff', orb: '#f3efd9', x: '70%', y: '12%', far: '#2f3878', near: '#5b67b5', stars: 1, moon: '-22px', shade: '#c4c0a6' }
-];
-const STEPS = ['À envoyer', 'Envoyées', 'À relancer', 'Réponses'];
-const LINKS = [
-  ['Muscu', 'https://enzolme.github.io/muscu/', '#ffd23f', 'M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12'],
-  ['Nutrition', 'https://enzolme.github.io/nutrition/', '#8ee6ab', 'M12 7c-3-2-7 0-7 5s3 9 5 9c1 0 1-.5 2-.5s1 .5 2 .5c2 0 5-4 5-9s-4-7-7-5zM12 7c0-2 1-4 3-4'],
-  ['Moodle', 'https://moodle.unistra.fr', '#ffab5e', 'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5'],
-  ['Partage', 'https://partage.unistra.fr', '#8fbcff', 'M3 10l9-6 9 6v10H3zM3 10l9 6 9-6'],
-  ['Gmail', 'https://mail.google.com', '#ff9276', 'M3 6h18v12H3zM3 7l9 7 9-7'],
-  ['LinkedIn', 'https://www.linkedin.com', '#7fcbff', 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6'],
-  ['GitHub', 'https://github.com/enzolme', '#b9a0ff', 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16'],
-  ['YouTube', 'https://www.youtube.com', '#ff9db5', 'M4 5h16v14H4zM10 9l5 3-5 3z']
-];
-const SPRING = 'cubic-bezier(.3,1.28,.4,1)';
-const RELANCE = 10;
-const pad = (n) => String(n).padStart(2, '0');
-const keyOf = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-const dateOf = (k) => { const p = k.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
-const gap = (a, b) => Math.round((dateOf(b) - dateOf(a)) / 864e5);
+/* ---------- Temps réel : le serveur prévient dès qu'une fiche change ---------- */
+const Live = {
+  ws: null, beat: 0, wait: 1000,
+  async open() {
+    if (this.ws || !Sync.sess() || document.hidden) return;
+    try {
+      const tok = await Sync.token(), ws = this.ws = new WebSocket(Sync.url.replace('https', 'wss') + '/realtime/v1/websocket?apikey=' + Sync.key + '&vsn=1.0.0');
+      let n = 1; const send = (topic, event, payload) => { if (ws.readyState === 1) ws.send(JSON.stringify({ topic, event, payload, ref: String(n++), join_ref: '1' })); };
+      ws.onopen = () => {
+        send('realtime:dash', 'phx_join', { config: { broadcast: { self: false }, presence: { key: '' }, postgres_changes: [{ event: '*', schema: 'public', table: 'kv', filter: 'user_id=eq.' + Sync.sess().uid }] }, access_token: tok });
+        this.beat = setInterval(async () => { send('phoenix', 'heartbeat', {}); try { send('realtime:dash', 'access_token', { access_token: await Sync.token() }); } catch (e) { /* la synchro normale s'en occupe */ } }, 25000);
+      };
+      ws.onmessage = (m) => { let j; try { j = JSON.parse(m.data); } catch (e) { return; } if (j.event === 'postgres_changes') Sync.soon(60); if (j.event === 'system' && j.payload && j.payload.status === 'ok') { this.on = true; this.wait = 1000; } };
+      ws.onclose = () => { clearInterval(this.beat); this.on = false; if (this.ws === ws) this.ws = null; this.wait = Math.min(60000, this.wait * 2); setTimeout(() => this.open(), this.wait); };
+    } catch (e) { this.ws = null; }
+  },
+  close() { const w = this.ws; this.ws = null; if (w) w.close(); }
+};
+
+/* ---------- Dates et petits outils ---------- */
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const fr = (d, o) => d.toLocaleDateString('fr-FR', o);
-const digits = (n) => String(n).split('').map((c) => ({ w: c === '1' ? '.44em' : '.64em', y: 'translateY(-' + c + 'em)' }));
+const plus = (k, n) => { const d = dateOf(k); d.setDate(d.getDate() + n); return keyOf(d); };
+const gap = (a, b) => Math.round((dateOf(b) - dateOf(a)) / 864e5);
+const hm = (m) => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+const hh = (m) => Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + pad(m % 60) : '');
+const mn = (t) => { const q = String(t).split(':').map(Number); return (q[0] || 0) * 60 + (q[1] || 0); };
+const nf = (x, n = 0) => x.toLocaleString('fr-FR', { maximumFractionDigits: n }).replace(/\u202f/g, '\u00a0');
+const near = (k, today) => { const n = gap(today, k); return n === 0 ? 'Aujourd’hui' : n === 1 ? 'Demain' : n === -1 ? 'Hier' : n > 1 && n < 7 ? cap(fr(dateOf(k), { weekday: 'long' })) : fr(dateOf(k), { day: 'numeric', month: 'short' }); };
 const linkIn = (t) => { const m = t.match(/https?:\/\/\S+/); return m ? m[0] : ''; };
+const strip = ({ id, ...v }) => v;
+
+const I = {
+  jour: 'M4 11l8-7 8 7v9h-6v-6h-4v6H4z', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', prog: 'M3 17l6-6 4 4 8-8M15 7h6v6', listes: 'M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01',
+  sport: 'M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12', cours: 'M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z', important: 'M12 4v10M12 19v.5', perso: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-5 4-7 8-7s8 2 8 7',
+  stage: 'M4 8h16v12H4zM9 8V5h6v3M4 13h16', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', link: 'M8 16L18 6M10 6h8v8', rep: 'M4 11a7 7 0 0 1 12-4l3 3M20 13a7 7 0 0 1-12 4l-3-3M19 5v5h-5M5 19v-5h5', check: 'M5 13l4 4L19 7'
+};
+const KINDS = { sport: 'Sport', cours: 'Cours', important: 'Important', perso: 'Perso' };
+const REPS = [['', 'Ne se répète pas'], ['d', 'Tous les jours'], ['w', 'Toutes les semaines'], ['2w', 'Toutes les 2 semaines'], ['m', 'Tous les mois']];
+const STEPS = ['À envoyer', 'Envoyée', 'À relancer', 'Réponse', 'Refus'];
+const RELANCE = 10;
+const LINKS = [
+  ['Muscu', 'https://enzolme.github.io/muscu/', I.sport],
+  ['Nutrition', 'https://enzolme.github.io/nutrition/', 'M12 7c-3-2-7 0-7 5s3 9 5 9c1 0 1-.5 2-.5s1 .5 2 .5c2 0 5-4 5-9s-4-7-7-5zM12 7c0-2 1-4 3-4'],
+  ['Moodle', 'https://moodle.unistra.fr', 'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5'],
+  ['Partage', 'https://partage.unistra.fr', 'M16 12a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM16 8v5a2.5 2.5 0 0 0 5 0v-1a9 9 0 1 0-4 7.5'],
+  ['Gmail', 'https://mail.google.com', 'M3 6h18v12H3zM3 7l9 7 9-7'],
+  ['LinkedIn', 'https://www.linkedin.com', 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6'],
+  ['GitHub', 'https://github.com/enzolme', 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16'],
+  ['YouTube', 'https://www.youtube.com', 'M4 5h16v14H4zM10 9l5 3-5 3z']
+];
+const TABS = [['jour', 'Jour'], ['cal', 'Agenda'], ['prog', 'Courbes'], ['listes', 'Listes']];
+// h('div.a.b', { props }, enfants…)
+const h = (tag, p, ...kids) => { if (typeof tag !== 'string') return React.createElement(tag, p, ...kids); const [t, ...c] = tag.split('.'); return React.createElement(t, { ...p, ...(c.length || (p && p.className) ? { className: [...c, p && p.className].filter(Boolean).join(' ') } : {}) }, ...kids); };
+const btn = (cls, onClick, p, ...kids) => h('button' + cls, { type: 'button', onClick, ...p }, ...kids);
+const ic = (d) => h('svg.ic', { viewBox: '0 0 24 24', 'aria-hidden': true }, h('path', { d }));
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- Agenda : événements, répétitions ---------- */
+const Ev = {
+  hits(e, k) {
+    if ((e.x || []).includes(k) || k < e.d) return false;
+    if (k === e.d) return true;
+    if (!e.r || (e.u && k > e.u)) return false;
+    const n = gap(e.d, k);
+    return e.r === 'd' || (e.r === 'w' && n % 7 === 0) || (e.r === '2w' && n % 14 === 0) || (e.r === 'm' && +e.d.slice(8) === +k.slice(8));
+  },
+  // Tout ce qui tombe un jour donné : événements, tâches datées, relances de stage.
+  on(k) {
+    const o = Store.list('dash:ev:').filter((e) => e.d && this.hits(e, k)).map((e) => {
+      const a = e.t ? mn(e.t) : null, b = e.t ? (e.e ? mn(e.e) : a + 60) : null;
+      return { id: e.id, src: e, day: k, title: e.title, k: KINDS[e.k] ? e.k : 'perso', a, d: a == null ? 0 : Math.max(15, Math.min(1440, b > a ? b : 1440) - a), rep: !!e.r };
+    });
+    const f = Store.list('dash:fi:').filter((x) => x.s === 1 && reOf(x) === k).map((x) => ({ id: 'f' + x.id, firm: x.id, day: k, title: 'Relancer ' + x.n, k: 'stage', a: null }));
+    const n = Store.list('dash:no:').filter((x) => x.d === k).map((x) => ({ id: 'n' + x.id, note: x, day: k, title: x.text, done: !!x.done, k: 'todo', a: null }));
+    return [...f, ...o.filter((e) => e.a == null), ...n, ...o.filter((e) => e.a != null).sort((x, y) => x.a - y.a || y.d - x.d)];
+  }
+};
+const reOf = (f) => f.re || (f.at ? plus(f.at, RELANCE) : '');
+const stepOf = (f, today) => (f.s === 1 && reOf(f) && reOf(f) <= today ? 2 : f.s || 0);
+const FREE = { on: false, id: null, src: null, t: '', a: '12:00', b: '13:00', all: false, k: 'perso', r: '', u: '', day: '', one: true };
 
 class Dash extends React.Component {
   constructor(p) {
     super(p);
-    const d = new Date();
-    this.anims = [];
     this.root = (el) => { this.el = el; };
-    this.state = { rev: 0, sky: this.phase(), clock: this.time(), month: d.getFullYear() * 12 + d.getMonth(), day: null, open: null, sport: null, edit: false, count: 0, kind: 'perso', noteText: '', evText: '', evTime: '', exoText: '', firmText: '', buyText: '', sheet: false, email: '', msg: '' };
+    this.state = { rev: 0, now: new Date(), v: 'jour', was: 0, mo: 0, open: null, f: FREE, pg: 'kcal', len: 30, at: null, sub: 'stage', todo: '', todoD: '', firm: '', buy: '', filt: -1, ed: null, sheet: !Sync.sess(), email: '', msg: '', toast: null, drag: null };
   }
-  phase() { const h = new Date().getHours(); return h < 6 || h >= 21 ? 3 : h < 11 ? 0 : h < 17 ? 1 : 2; }
-  time() { const d = new Date(); return pad(d.getHours()) + ' h ' + pad(d.getMinutes()); }
-  calm() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
   componentDidMount() {
-    this.timer = setInterval(() => {
-      const clock = this.time();
-      if (clock !== this.state.clock) this.setState({ clock, ...(clock.endsWith('00') ? { sky: this.phase() } : {}) });
-    }, 5000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.setState({ clock: this.time(), sky: this.phase() }); });
+    setInterval(() => { const n = new Date(); if (n.getMinutes() !== this.state.now.getMinutes()) this.setState({ now: n }); }, 4000);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) Live.close(); else { this.setState({ now: new Date() }); Live.open(); } });
     Sync.onchange = () => this.setState((s) => ({ rev: s.rev + 1 }));
-    Store.heard.push((take) => this.change(take, ['notes', 'stage', 'buy']));
-    if (!this.calm()) this.el.querySelectorAll('[data-tile]').forEach((t, i) =>
-      t.animate([{ transform: 'translateY(50px) scale(.95)' }, { transform: 'none' }], { duration: 750, delay: i * 60, easing: SPRING, fill: 'backwards' }));
+    Store.heard.push((take) => { this.flip(); take(); this.setState((s) => ({ rev: s.rev + 1 })); });
+    const start = () => { if (this.begun) return; this.begun = true; this.el.classList.remove('boot'); if (!this.state.sheet) this.morph(this.view(), this.ball(), 260); };
+    if (document.fonts) document.fonts.load('300 40px Geist').then(start, start);
+    setTimeout(start, 900);
     Sync.start();
   }
-  /* Mesure avant, change l'état, puis fait glisser chaque bloc de son ancienne forme à la nouvelle. */
-  morph(update, opt = {}) {
-    if (this.el && !this.calm()) {
-      const snap = { tiles: {}, flips: {}, inner: opt.inner || [], from: opt.from, show: opt.show };
-      this.el.querySelectorAll('[data-tile]').forEach((t) => { snap.tiles[t.dataset.tile] = { r: t.querySelector('[data-bg]').getBoundingClientRect(), open: t.dataset.open }; });
-      this.el.querySelectorAll('[data-flip]').forEach((f) => { snap.flips[f.dataset.flip] = f.getBoundingClientRect(); });
-      this.pending = snap;
+  view() { return this.el.querySelector('[data-view]'); }
+
+  /* ----- Transition : la page se défait en points qui dessinent la suivante ----- */
+  trace(v) {
+    const W = this.el.offsetWidth, H = this.el.offsetHeight, S = 0.5, cv = this.tc || (this.tc = document.createElement('canvas'));
+    cv.width = Math.ceil(W * S); cv.height = Math.ceil(H * S);
+    const c = cv.getContext('2d', { willReadFrequently: true }), box = this.el.getBoundingClientRect(); c.setTransform(S, 0, 0, S, -box.left * S, -box.top * S); c.fillStyle = c.strokeStyle = '#fff';
+    const path = (q, r) => { c.beginPath(); if (c.roundRect) c.roundRect(q.left, q.top, q.width, q.height, Math.max(0, Math.min(r, q.width / 2, q.height / 2))); else c.rect(q.left, q.top, q.width, q.height); };
+    const hid = (n) => { const l = n.closest('.scr'); if (!l) return false; const a = n.getBoundingClientRect(), b = l.getBoundingClientRect(); return a.bottom > b.bottom + 2 || a.top < b.top - 2; };
+    v.querySelectorAll('.pan,.rd,.box').forEach((n) => { const q = n.getBoundingClientRect(); if (!q.width || hid(n)) return; path(q, parseFloat(getComputedStyle(n).borderTopLeftRadius) || 0); c.lineWidth = n.matches('.pan') ? 3.2 : 2; c.stroke(); });
+    v.querySelectorAll('.bar i,.seg .on').forEach((n) => { const q = n.getBoundingClientRect(); if (q.height) { path(q, 5); c.fill(); } });
+    const w = document.createTreeWalker(v, NodeFilter.SHOW_TEXT), g = document.createRange(); c.textBaseline = 'alphabetic';
+    while (w.nextNode()) {
+      const n = w.currentNode, t = n.data.trim(); if (!t || hid(n.parentElement)) continue; const s = getComputedStyle(n.parentElement), f = parseFloat(s.fontSize); if (f < 18) continue;
+      g.selectNodeContents(n); const q = g.getBoundingClientRect(); if (!q.width) continue;
+      c.font = s.fontWeight + ' ' + f + 'px ' + s.fontFamily; if ('letterSpacing' in c) c.letterSpacing = s.letterSpacing === 'normal' ? '0px' : s.letterSpacing;
+      const m = c.measureText(t), up = m.fontBoundingBoxAscent || f * 0.95, dn = m.fontBoundingBoxDescent || f * 0.25; c.fillText(t, q.left, q.top + q.height * up / (up + dn), q.width + 4);
     }
-    this.setState(update);
+    const d = c.getImageData(0, 0, cv.width, cv.height).data, o = [];
+    for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 110) o.push([x / S, y / S]);
+    return this.pick(o);
   }
-  change(edit, inner, more, opt) {
-    this.morph((s) => ({ rev: s.rev + 1, ...more }), { inner, ...opt });
-    edit();
+  pick(o) {
+    const N = this.el.offsetWidth < 760 ? 2200 : 4600, L = o.length || 1, a = Array.from({ length: N }, (_, i) => o[Math.floor(((i * 0.618034) % 1) * L)] || [0, 0]);
+    return a.sort((p, q) => Math.floor(p[0] / 70) - Math.floor(q[0] / 70) || p[1] - q[1]);
   }
-  run(el, frames, o) { const a = el.animate(frames, { duration: 650, easing: SPRING, fill: 'backwards', ...o }); this.anims.push(a); return a; }
-  late(box) { box.querySelectorAll('[data-late]').forEach((x, i) => this.run(x, [{ opacity: 0, transform: 'translateY(22px)' }, { opacity: 1, transform: 'none' }], { delay: 170 + i * 45, duration: 480 })); }
-  componentDidUpdate() {
-    const p = this.pending, el = this.el;
-    this.pending = null;
-    if (!p || !el) return;
-    if (p.cell) {
-      const panel = el.querySelector('[data-day]');
-      if (!panel) return;
-      const b = panel.getBoundingClientRect(), num = panel.querySelector('[data-bignum]'), nb = num.getBoundingClientRect(), c = p.cell;
-      this.run(panel, [
-        { left: c.left - b.left + 'px', top: c.top - b.top + 'px', width: c.width + 'px', height: c.height + 'px', overflow: 'hidden' },
-        { left: '0px', top: '0px', width: b.width + 'px', height: b.height + 'px', overflow: 'hidden' }], { duration: 620 });
-      this.run(num, [{ transform: 'translate(' + (9 - (nb.left - b.left)) + 'px,' + (9 - (nb.top - b.top)) + 'px) scale(' + p.num.height / nb.height + ')' }, { transform: 'none' }], { duration: 620 });
-      this.late(panel);
-      return;
-    }
-    if (p.slide) {
-      el.querySelectorAll('.cell').forEach((c, i) => this.run(c, [{ opacity: 0, transform: 'translateX(' + p.slide * 60 + 'px) scale(.85)' }, { opacity: 1, transform: 'none' }], { delay: (i % 7) * 22 + Math.floor(i / 7) * 28, duration: 480 }));
-      return;
-    }
-    if (p.sheet) {
-      const s = el.querySelector('[data-sheet]');
-      if (s) this.run(s, [{ opacity: 0, transform: 'translateY(60px) scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 420 });
-      return;
-    }
-    this.anims.forEach((a) => a.cancel());
-    this.anims = [];
-    const jobs = [];
-    el.querySelectorAll('[data-tile]').forEach((t) => {
-      const id = t.dataset.tile, was = p.tiles[id];
-      if (!was) return;
-      const bg = t.querySelector('[data-bg]'), n = bg.getBoundingClientRect(), o = was.r;
-      const dx = o.left - n.left, dy = o.top - n.top, changed = was.open !== t.dataset.open;
-      if (Math.abs(dx) + Math.abs(dy) + Math.abs(o.width - n.width) + Math.abs(o.height - n.height) > 1) jobs.push(() => this.run(bg, [
-        { left: dx + 'px', top: dy + 'px', width: o.width + 'px', height: o.height + 'px' }, { left: '0px', top: '0px', width: n.width + 'px', height: n.height + 'px' }]));
-      if (changed || p.inner.includes(id)) {
-        t.querySelectorAll('[data-flip]').forEach((f) => {
-          const r = f.getBoundingClientRect(), from = p.flips[f.dataset.flip] || (p.from && p.from.id === f.dataset.flip ? p.from.r : null);
-          if (!from) { jobs.push(() => this.run(f, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], { duration: 480 })); return; }
-          const x = from.left - r.left, y = from.top - r.top;
-          if (Math.abs(x) + Math.abs(y) < 1) return;
-          const sc = f.dataset.scale ? ' scale(' + from.width / r.width + ',' + from.height / r.height + ')' : '';
-          jobs.push(() => this.run(f, [{ transformOrigin: '0 0', transform: 'translate(' + x + 'px,' + y + 'px)' + sc }, { transformOrigin: '0 0', transform: 'none' }]));
-        });
-        if (changed) jobs.push(() => this.late(t));
-      } else if (Math.abs(dx) + Math.abs(dy) > 1) {
-        jobs.push(() => this.run(t.querySelector('[data-body]'), [{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }]));
+  ball() {
+    const W = this.el.offsetWidth, H = this.el.offsetHeight, R = Math.min(W, H) * 0.27, o = [];
+    for (let i = 0; i < 6000; i++) { const y = 1 - (2 * i + 1) / 6000, q = Math.sqrt(1 - y * y), a = i * 2.399963; o.push([W / 2 + Math.cos(a) * q * R, H * 0.46 + y * R]); }
+    return this.pick(o);
+  }
+  ghost(v) {
+    const m = v.parentElement, d = document.createElement('div'); d.className = 'gst'; d.setAttribute('aria-hidden', 'true'); d.inert = true;
+    d.style.cssText = 'left:' + m.offsetLeft + 'px;top:' + m.offsetTop + 'px;width:' + m.offsetWidth + 'px;height:' + m.offsetHeight + 'px';
+    const c = v.cloneNode(true); c.removeAttribute('data-view'); d.appendChild(c); this.el.appendChild(d);
+    d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, easing: 'ease-out', fill: 'forwards' }).onfinish = () => d.remove(); setTimeout(() => d.remove(), 500);
+  }
+  morph(v, from, hold = 0) {
+    if (!v || !from || calm()) return;
+    const cv = this.el.querySelector('.cv'), c = cv.getContext('2d'), W = this.el.offsetWidth, H = this.el.offsetHeight, k = Math.min(2, devicePixelRatio || 1), to = this.trace(v), T = 1200, A = W < 760 ? 34 : 70;
+    cv.width = Math.round(W * k); cv.height = Math.round(H * k); cancelAnimationFrame(this.raf);
+    v.animate([{ opacity: 0 }, { opacity: 0, offset: (hold + T * 0.55) / (hold + T) }, { opacity: 1, offset: (hold + T * 0.92) / (hold + T) }, { opacity: 1 }], { duration: hold + T, fill: 'backwards' });
+    this.P = from.map((p, i) => ({ x: p[0], y: p[1], a: p, b: to[i], d: ((i * 0.754877) % 1) * 0.1 }));
+    const t0 = performance.now();
+    const step = (now) => {
+      const t = Math.max(0, now - t0), u = (t - hold) / T; if (u >= 1) { c.clearRect(0, 0, cv.width, cv.height); this.raf = 0; return; }
+      c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H); c.fillStyle = '#e8d9b8'; c.globalAlpha = Math.min(1, hold ? t / 140 : 1) * Math.min(1, Math.max(0, (1 - u) / 0.3)) * 0.92;
+      for (const p of this.P) {
+        const w = Math.max(0, Math.min(1, (u - p.d) / 0.74)), e = 1 - Math.pow(1 - w, 2.2), s = Math.sin(Math.PI * e), x = p.a[0] + (p.b[0] - p.a[0]) * e, y = p.a[1] + (p.b[1] - p.a[1]) * e;
+        p.x = x + s * A * Math.sin(y * 0.011 + u * 3); p.y = y + s * A * Math.sin(x * 0.008 - u * 4); const z = 1.7 + s * (0.5 + 0.9 * Math.sin(x * 0.01 + y * 0.013)); c.fillRect(p.x - z / 2, p.y - z / 2, z, z);
       }
-    });
-    jobs.forEach((j) => j());
-    if (p.show) { const t = el.querySelector('[data-tile="' + p.show + '"]'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+      this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
   }
-  openDay(key) {
-    const c = this.el.querySelector('[data-key="' + key + '"]');
-    if (c && !this.calm()) this.pending = { cell: c.getBoundingClientRect(), num: c.querySelector('[data-num]').getBoundingClientRect() };
-    this.setState({ day: key, evText: '', evTime: '' });
+  go(v, more) {
+    const o = TABS.findIndex((t) => t[0] === this.state.v), nv = { toast: null, v, was: o, open: null, f: FREE, at: null, ed: null, ...more };
+    if (v === this.state.v) { this.setState({ ...nv, was: this.state.was }); return; }
+    const el = this.view();
+    if (!calm()) { this.pend = this.raf ? this.P.map((q) => [q.x, q.y]) : this.trace(el); this.ghost(el); }
+    this.setState(nv);
+  }
+  /* Les lignes de liste glissent vers leur nouvelle place. */
+  flip() { if (calm() || !this.el) return; this.fl = {}; this.el.querySelectorAll('[data-f]').forEach((n) => { const b = n.getBoundingClientRect(); this.fl[n.dataset.f] = [b.left, b.top]; }); }
+  componentDidUpdate(pp, ps) {
+    if (this.pend) { const p = this.pend; this.pend = null; this.fl = null; this.morph(this.view(), p); return; }
+    if (calm()) return;
+    if (this.fl) {
+      const w = this.fl; this.fl = null;
+      this.el.querySelectorAll('[data-f]').forEach((n) => { const o = w[n.dataset.f], b = n.getBoundingClientRect(); if (!b.width) return; if (!o) { n.animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); return; } const x = o[0] - b.left, y = o[1] - b.top; if (Math.abs(x) + Math.abs(y) > 2) n.animate([{ transform: 'translate(' + x + 'px,' + y + 'px)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.3,1.1,.35,1)' }); });
+    }
+    if (ps.mo !== this.state.mo) this.el.querySelectorAll('.dy').forEach((n, i) => n.animate([{ opacity: 0, transform: 'translateX(' + (this.state.mo > ps.mo ? 50 : -50) + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: (i % 7) * 12, easing: 'ease-out', fill: 'backwards' }));
+    if ((ps.pg !== this.state.pg || ps.len !== this.state.len) && this.state.v === 'prog') this.el.querySelectorAll('.bar i').forEach((n, i) => n.animate([{ transform: 'scaleY(0)' }, { transform: 'none' }], { duration: 420, delay: i * 8, easing: 'cubic-bezier(.2,1.1,.4,1)', fill: 'backwards' }));
+  }
+  /* Une action sur les données, avec « Annuler » si elle retire ou déplace quelque chose. */
+  act(f, msg, more) {
+    this.flip(); const undo = Store.act(f);
+    clearTimeout(this.tt); if (msg) this.tt = setTimeout(() => this.setState({ toast: null }), 6000);
+    this.setState((s) => ({ rev: s.rev + 1, ...(msg ? { toast: { msg, undo: () => { this.flip(); undo(); this.setState((z) => ({ toast: null, rev: z.rev + 1 })); } } } : {}), ...more }));
+  }
+
+  /* ----- Journée ----- */
+  openDay(key, e, f) {
+    const v = this.view(), q = e && e.currentTarget.getBoundingClientRect(), b = v.getBoundingClientRect();
+    this.from = q ? 'inset(' + [q.top - b.top, b.right - q.right, b.bottom - q.bottom, q.left - b.left].map((x) => Math.max(0, x) + 'px').join(' ') + ' round 22px)' : null;
+    this.setState({ open: key, f: { ...FREE, ...f } }, () => { const d = this.el.querySelector('.dv'); if (d && this.from && !calm()) d.animate([{ clipPath: this.from, backgroundColor: '#2a2826' }, { clipPath: 'inset(0px 0px 0px 0px round 32px)', backgroundColor: '#1c1c1b' }], { duration: 320, easing: 'cubic-bezier(.3,.9,.2,1)' }); });
   }
   closeDay() {
-    const panel = this.el.querySelector('[data-day]'), c = this.el.querySelector('[data-key="' + this.state.day + '"]');
-    if (this.closing) return;
-    if (!panel || this.calm()) { this.setState({ day: null }); return; }
-    this.closing = true;
-    const b = panel.getBoundingClientRect(), r = c ? c.getBoundingClientRect() : { left: b.left + b.width / 2, top: b.top + b.height / 2, width: 0, height: 0 };
-    panel.querySelector('[data-dayin]').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
-    const a = panel.animate([
-      { left: '0px', top: '0px', width: b.width + 'px', height: b.height + 'px', overflow: 'hidden' },
-      { left: r.left - b.left + 'px', top: r.top - b.top + 'px', width: r.width + 'px', height: r.height + 'px', overflow: 'hidden' }], { duration: 380, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
-    a.onfinish = () => { this.closing = false; this.morph({ day: null }); };
+    const d = this.el.querySelector('.dv'), end = () => this.setState({ open: null, f: FREE });
+    if (!d || !this.from || calm()) return end();
+    d.animate([{ clipPath: 'inset(0px 0px 0px 0px round 32px)', opacity: 1 }, { clipPath: this.from, opacity: 0.2 }], { duration: 200, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' }).onfinish = end;
   }
-  /* Lignes « DASH|… » préparées par Claude, à coller dans le champ du haut. */
-  paste(text) {
-    const rows = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith('DASH|')).map((l) => l.split('|').map((x) => x.trim()));
-    if (!rows.length) return false;
-    this.change(() => rows.forEach(([, what, ...a]) => {
-      if (what === 'event' && /^\d{4}-\d\d-\d\d$/.test(a[0])) Store.put('dash:ev:' + newId(), { d: a[0], t: a[1] || '', k: KINDS[a[2]] ? a[2] : 'perso', title: a.slice(3).join('|') || 'Sans titre' });
-      else if (what === 'note' && a[0]) Store.put('dash:no:' + newId(), { text: a.join('|'), at: Date.now() });
+  edit(o) {
+    if (o.firm) return this.go('listes', { sub: 'stage', ed: o.firm, filt: -1 });
+    const e = o.src;
+    this.setState({ f: { on: true, id: e.id, src: o, t: e.title, a: o.a == null ? '12:00' : hm(o.a), b: o.a == null ? '13:00' : hm(Math.min(1439, o.a + o.d)), all: o.a == null, k: o.k, r: e.r || '', u: e.u || '', day: o.day, one: !!e.r } });
+  }
+  save(ev) {
+    ev.preventDefault();
+    const { f, open } = this.state, title = f.t.trim();
+    if (!title) { const i = this.el.querySelector('.fm input'); if (i) i.focus(); return; }
+    const day = f.day || open, a = mn(f.a || '12:00'), b = mn(f.b || ''), time = f.all ? { t: '' } : { t: hm(a), e: hm(b > a ? b : Math.min(1439, a + 60)) };
+    const base = { title, k: f.k, ...time }, rep = f.r ? { r: f.r, ...(f.u && f.u >= day ? { u: f.u } : {}) } : {}, next = { f: FREE, open: day };
+    if (f.id == null) return this.act(() => Store.put('dash:ev:' + newId(), { d: day, ...base, ...rep }), '', next);
+    const old = f.src.src;
+    if (old.r && f.one) return this.act(() => { Store.put('dash:ev:' + f.id, { ...strip(old), x: [...(old.x || []), f.src.day] }); Store.put('dash:ev:' + newId(), { d: day, ...base }); }, 'Modifié ce jour seulement', next);
+    // Toute la série : si le jour change, le départ de la série se décale d'autant.
+    const d = plus(old.d, gap(f.src.day, day)), x = (old.x || []).map((k) => plus(k, gap(f.src.day, day)));
+    this.act(() => Store.put('dash:ev:' + f.id, { d, ...base, ...rep, ...(f.r && x.length ? { x } : {}) }), old.r ? 'Série modifiée' : '', next);
+  }
+  remove() {
+    const { f } = this.state, old = f.src.src;
+    if (old.r && f.one) this.act(() => Store.put('dash:ev:' + f.id, { ...strip(old), x: [...(old.x || []), f.src.day] }), 'Retiré ce jour seulement', { f: FREE });
+    else this.act(() => Store.del('dash:ev:' + f.id), old.r ? 'Série supprimée' : 'Supprimé', { f: FREE });
+  }
+  move(o, day, a) {
+    if (o.note) { if (day !== o.day) this.act(() => Store.put('dash:no:' + o.note.id, { ...strip(o.note), d: day }), 'Déplacé : ' + near(day, keyOf(new Date())).toLowerCase()); return; }
+    const e = o.src, time = a == null || o.a == null ? { t: e.t || '', ...(e.e ? { e: e.e } : {}) } : { t: hm(a), e: hm(Math.min(1439, a + o.d)) };
+    if (day === o.day && time.t === (e.t || '')) return;
+    const { r, u, x, ...one } = strip(e), msg = 'Déplacé : ' + near(day, keyOf(new Date())).toLowerCase() + (time.t ? ', ' + hh(mn(time.t)) : '') + (e.r ? ' (ce jour seulement)' : '');
+    this.act(() => { if (e.r) { Store.put('dash:ev:' + e.id, { ...strip(e), x: [...(x || []), o.day] }); Store.put('dash:ev:' + newId(), { ...one, ...time, d: day }); } else Store.put('dash:ev:' + e.id, { ...strip(e), ...time, d: day }); }, msg, { f: FREE });
+  }
+  /* Glisser : dans la journée (heure), sur la bande de la semaine ou sur une case du mois (jour). */
+  grab(o, e, mode, H0, H1) {
+    if (e.button || o.firm || (mode === 'month' && e.pointerType !== 'mouse')) return;
+    const x0 = e.clientX, y0 = e.clientY, tk = this.el.querySelector('.tk'), r = mode === 'day' ? tk.getBoundingClientRect() : null; let on = false, a = o.a, day = o.day, over = false;
+    const mv = (m) => {
+      if (!on && Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return; on = true; this.dragged = true; m.preventDefault();
+      const t = document.elementsFromPoint(m.clientX, m.clientY).map((n) => n.closest && n.closest(mode === 'day' ? '.wk' : '.dy')).find(Boolean); over = !!t; day = t ? t.dataset.key : o.day;
+      if (mode === 'day' && o.a != null) a = Math.max(0, Math.min(1440 - o.d, Math.round((o.a + (m.clientY - y0) / r.height * (H1 - H0)) / 15) * 15));
+      this.setState({ drag: { id: o.id, a: t && mode === 'day' ? o.a : a, day, x: m.clientX, y: m.clientY, t: o.title, fly: mode === 'month' || !!t || o.a == null, over: t ? day : null } });
+    };
+    const up = (m) => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (!on) return; setTimeout(() => { this.dragged = false; }, 30); this.setState({ drag: null }); if (m.type === 'pointerup') this.move(o, day, over ? o.a : a); };
+    addEventListener('pointermove', mv, { passive: false }); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
+  tap(f) { return (e) => { if (this.dragged) { e.preventDefault(); e.stopPropagation(); return; } f(e); }; }
+
+  /* ----- Listes ----- */
+  addTodo(e) { e.preventDefault(); const { todo, todoD } = this.state, t = todo.trim(); if (t) this.act(() => Store.put('dash:no:' + newId(), { text: t, at: Date.now(), ...(todoD ? { d: todoD } : {}) }), '', { todo: '', todoD: '' }); }
+  /* Lignes « DASH|… » préparées par Claude, à coller dans « À faire ». */
+  paste(e) {
+    const today = keyOf(new Date()), rows = e.clipboardData.getData('text').split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith('DASH|')).map((l) => l.split('|').map((x) => x.trim()));
+    if (!rows.length) return; e.preventDefault(); const isD = (x) => /^\d{4}-\d\d-\d\d$/.test(x || '');
+    this.act(() => rows.forEach(([, what, ...a]) => {
+      if (what === 'event' && isD(a[0])) { const [t, fin] = (a[1] || '').split('-'), [k, rep] = (a[2] || '').split('+'); Store.put('dash:ev:' + newId(), { d: a[0], t: t || '', ...(fin ? { e: fin } : {}), k: KINDS[k] ? k : 'perso', title: a.slice(3).join('|') || 'Sans titre', ...(REPS.some((x) => x[0] && x[0] === rep) ? { r: rep } : {}) }); }
+      else if (what === 'note' && a[0]) { const d = isD(a[a.length - 1]) ? a.pop() : ''; Store.put('dash:no:' + newId(), { text: a.join('|'), at: Date.now(), ...(d ? { d } : {}) }); }
       else if (what === 'achat' && a[0]) Store.put('dash:bu:' + newId(), { name: a[0], at: Date.now() });
-      else if (what === 'stage' && a[0]) Store.put('dash:fi:' + newId(), { n: a[0], s: Math.min(3, +a[1] || 0), at: a[2] || keyOf(new Date()) });
-      else if (what === 'exo' && SPORTS[a[0]] && a[1]) { const all = this.exos(); Store.put('dash:ex', { ...all, [a[0]]: [...all[a[0]], a[1]] }); }
-    }), ['notes', 'stage', 'buy']);
-    return true;
-  }
-  // Séances envoyées par le Carnet de muscu : { d, ty, n, ex: [[nom, 1 si fait]], min }
-  carnet() { return Store.list('dash:mu:').filter((x) => x.d); }
-  exos() { const e = Store.get('dash:muplan') || Store.get('dash:ex') || {}; return Object.fromEntries(NAMES.map((n) => [n, e[n] || SPORTS[n].x])); }
-  autoSport(today) {
-    const past = [...Store.list('dash:se:').filter((x) => x.last && Object.values(x.done).some((d) => d.length)).map((x) => [x.id, x.last]), ...this.carnet().map((x) => [x.d, cap(x.ty)])]
-      .filter((x) => NAMES.includes(x[1]) && x[0] <= today).sort((a, b) => (a[0] < b[0] ? 1 : -1))[0];
-    return !past ? 'Push' : past[0] === today ? past[1] : NAMES[(NAMES.indexOf(past[1]) + 1) % 3];
+      else if (what === 'stage' && a[0]) Store.put('dash:fi:' + newId(), { n: a[0], s: Math.min(4, +a[1] || 0), at: isD(a[2]) ? a[2] : today });
+    }), rows.length + (rows.length > 1 ? ' lignes ajoutées' : ' ligne ajoutée'));
   }
   async login(e) {
     e.preventDefault();
@@ -306,151 +387,179 @@ class Dash extends React.Component {
     this.setState({ msg: 'Connexion…' });
     try {
       Sync.keep(await Sync.auth('token?grant_type=password', { email, password: pw }));
-      f.reset(); disk('dashapp:seen', null);
+      f.reset(); disk('dashapp:seen', null); Nut.clear();
       await Sync.run();
-      this.setState({ msg: Sync.state === 'ok' ? 'C’est bon, cet appareil reste connecté.' : 'Connecté, mais la synchro a échoué : ' + Sync.err });
+      if (Sync.state === 'ok') this.setState({ sheet: false, msg: '' }); else this.setState({ msg: 'Connecté, mais la synchro a échoué : ' + Sync.err });
     } catch (x) {
       this.setState({ msg: /invalid login/i.test(x.message) ? 'E-mail ou mot de passe incorrect.' : navigator.onLine ? x.message : 'Pas de réseau, réessaie dans un instant.' });
     }
   }
-  render() { return kids(TPL, this.vals()); }
-  vals() {
-    const s = this.state, set = (v) => this.setState(v), now = new Date(), today = keyOf(now);
-    const typing = (k) => (e) => set({ [k]: e.target.value });
-    const all = Store.list('dash:ev:'), gym = this.carnet(), linked = !!Store.get('dash:muplan');
-    const on = (key) => all.filter((e) => e.d === key).sort((a, b) => (a.t || '').localeCompare(b.t || '')).map((e) => ({
-      ...e, color: kindOf(e.k)[1], when: e.t || 'Journée', rm: 'Retirer ' + e.title, remove: () => this.change(() => Store.del('dash:ev:' + e.id))
-    })).concat(gym.filter((x) => x.d === key).map((x) => ({ id: x.id, k: 'sport', title: x.n, color: kindOf('sport')[1], when: x.min ? x.min + ' min' : x.ex.length ? x.ex.filter((y) => y[1]).length + ' / ' + x.ex.length + ' exos' : 'Fait' })));
-    const first = new Date(Math.floor(s.month / 12), s.month % 12, 1), lead = (first.getDay() + 6) % 7;
-    const total = Math.ceil((lead + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7) * 7, days = [];
-    for (let i = 0; i < total; i++) {
-      const dt = new Date(first.getFullYear(), first.getMonth(), 1 - lead + i), key = keyOf(dt), evs = on(key), is = key === today, out = dt.getMonth() !== first.getMonth();
-      days.push({
-        key, day: dt.getDate(), shown: evs.slice(0, 2), more: Math.max(0, evs.length - 2), bg: is ? '#ffffff' : out ? '#121214' : '#26262c', fg: is ? INK : out ? '#a9a9b2' : '#ffffff',
-        label: fr(dt, { weekday: 'long', day: 'numeric', month: 'long' }) + (is ? ', aujourd’hui' : '') + ', ' + evs.length + ' événement' + (evs.length > 1 ? 's' : ''), pick: () => this.openDay(key)
-      });
-    }
-    const goMonth = (n) => () => { if (!this.calm()) this.pending = { slide: n }; set({ month: s.month + n, day: null }); };
-    const dk = s.day || today, dd = dateOf(dk), dEvents = on(dk);
-    const step = (n) => () => { const x = dateOf(dk); x.setDate(x.getDate() + n); set({ day: keyOf(x), month: x.getFullYear() * 12 + x.getMonth() }); };
-    const day = {
-      week: dk === today ? 'Aujourd’hui' : cap(fr(dd, { weekday: 'long' })), month: fr(dd, { month: 'long', year: 'numeric' }), digits: digits(dd.getDate()),
-      color: dEvents.length ? (dEvents.find((e) => e.k === 'important') || dEvents[0]).color : '#dcdce1', events: dEvents, empty: !dEvents.length, prev: step(-1), next: step(1), close: () => this.closeDay()
-    };
-    const addNote = () => {
-      const t = this.state.noteText.trim();
-      if (!t) return;
-      const id = newId(), r = this.el.querySelector('[data-input]').getBoundingClientRect();
-      this.change(() => Store.put('dash:no:' + id, { text: t, at: Date.now() }), ['notes'], { noteText: '' }, { from: { id: 'n' + id, r } });
-    };
-    const addEv = () => {
-      const t = this.state.evText.trim();
-      if (t) this.change(() => Store.put('dash:ev:' + newId(), { d: dk, t: this.state.evTime, title: t, k: this.state.kind }), [], { evText: '', evTime: '' });
-    };
-    const o = s.open;
-    const tile = (id, col, order, name) => ({
-      col: 'span ' + col, order, open: o === id ? '1' : '0', isOpen: o === id, z: o === id ? 3 : 1,
-      cls: 'tile' + (o === id || (id === 'sport' && !o) || (id === 'buy' && o === 'sport') ? ' wide' : ''), rot: o === id ? 'rotate(135deg)' : 'rotate(0deg)', label: (o === id ? 'Réduire ' : 'Agrandir ') + name,
-      toggle: () => this.morph({ open: o === id ? null : id, edit: false }, { show: id })
-    });
-    const L = {
-      sport: tile('sport', o === 'sport' ? 12 : 4, o === 'sport' ? -1 : 0, 'le sport'),
-      notes: tile('notes', o === 'notes' ? 12 : o === 'stage' ? 6 : 4, o === 'stage' ? 4 : 2, 'la boîte à tout'),
-      stage: tile('stage', o === 'stage' ? 12 : o ? 6 : 4, 3, 'le stage'),
-      buy: tile('buy', o ? 6 : 4, 5, 'les achats')
-    };
-    const nOpen = o === 'notes', sOpen = o === 'stage';
-    Object.assign(L.notes, { grid: nOpen ? 'repeat(auto-fill, minmax(min(100%, 210px), 1fr))' : 'minmax(0, 1fr)', gap: nOpen ? '12px' : '6px', align: nOpen ? 'flex-start' : 'center', cardH: nOpen ? '150px' : '50px', pad: nOpen ? '18px' : '8px 14px', fs: nOpen ? '19px' : '15px' });
-    Object.assign(L.stage, { grid: sOpen ? 'repeat(auto-fit, minmax(150px, 1fr))' : 'repeat(4, minmax(0, 1fr))', pad: sOpen ? '12px' : '7px 10px', rad: sOpen ? '15px' : '9px', fs: sOpen ? '16px' : '13px', wrap: sOpen ? 'normal' : 'nowrap' });
 
-    const sName = s.sport || this.autoSport(today), list = this.exos()[sName], se = Store.get('dash:se:' + today) || { done: {} };
-    const auto = gym.filter((x) => x.d === today && cap(x.ty) === sName).flatMap((x) => x.ex.filter((y) => y[1]).map((y) => y[0]));
-    const done = list.filter((x) => auto.includes(x) || (se.done[sName] || []).includes(x));
-    const setExos = (v) => { Store.put('dash:ex', { ...this.exos(), [sName]: v }); };
-    const plates = Array.from({ length: 8 }, (_, i) => ({ m: i < done.length ? '1px' : '0px', w: i < done.length ? '13px' : '0px', h: i < done.length ? 94 - i * 7 + 'px' : '10px' }));
-    const edit = !linked && (s.edit || !list.length);
-
-    const soon = all.filter((e) => e.k === 'important' && e.d >= today).sort((a, b) => (a.d + a.t < b.d + b.t ? -1 : 1)).slice(0, 3), ci = Math.min(s.count, soon.length - 1), cur = soon[ci];
-    const cn = cur ? gap(today, cur.d) : 0;
-
-    const notes = Store.list('dash:no:').sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.at || 0) - (a.at || 0));
-    const nShown = nOpen ? notes : notes.slice(0, 5);
-    const firms = Store.list('dash:fi:').sort((a, b) => ((a.at || '') < (b.at || '') ? -1 : 1)).map((f) => ({ ...f, e: f.s === 1 && f.at && gap(f.at, today) >= RELANCE ? 2 : f.s }));
-    const buys = Store.list('dash:bu:').sort((a, b) => (a.at || 0) - (b.at || 0));
-    const strip = ({ id, e, ...v }) => v;
-    const saveFirm = (f, v) => this.change(() => Store.put('dash:fi:' + f.id, { ...strip(f), ...v }), ['stage']);
-    const form = (field, inner, put) => (e) => { e.preventDefault(); const t = this.state[field].trim(); if (t) this.change(() => put(t), inner, { [field]: '' }); };
-
-    const st = Sync.state, last = disk('dashapp:last'), sess = Sync.sess();
-    const sync = { out: ['Connecter', '#ffffff', '#ff5a3c'], ok: ['Synchronisé', '#ffffff', '#1fa85a'], idle: ['Synchro…', '#ffffff', '#8fbcff'], offline: ['Hors ligne', '#ffffff', '#ffab5e'], err: ['Synchro en pause', '#ffffff', '#ff5a3c'] }[st];
-    const nut = disk('ntsync:sess');
-    return {
-      root: this.root, L, days, day, dayOpen: !!s.day, calMin: s.day ? '420px' : '0px', calCls: s.day ? 'calopen' : 'calbox', reel: '0\n1\n2\n3\n4\n5\n6\n7\n8\n9',
-      today: cap(fr(now, { weekday: 'long', day: 'numeric', month: 'long' })), monthName: cap(fr(first, { month: 'long', year: 'numeric' })),
-      prevMonth: goMonth(-1), nextMonth: goMonth(1), sky: SKIES[s.sky], clock: s.clock, nextSky: () => set({ sky: (s.sky + 1) % 4 }),
-      stars: Array.from({ length: 14 }, (_, i) => ({ x: (i * 37 + 9) % 97 + '%', y: (i * 23 + 6) % 52 + '%', d: 2 + (i % 4) * 0.7 + 's' })),
-      flakes: [11, 0, 1].includes(now.getMonth()) ? Array.from({ length: 22 }, (_, i) => ({ x: (i * 41 + 3) % 99 + '%', s: 4 + (i % 3) * 2 + 'px', d: 7 + (i % 5) * 1.6 + 's', w: -((i * 1.9) % 12) + 's' })) : [],
-      links: LINKS.map((l) => ({ name: l[0], url: l[1], c: l[2], d: l[3] })),
-      kinds: Object.keys(KINDS).map((k) => ({ name: KINDS[k][0], on: s.kind === k, bg: s.kind === k ? INK : 'transparent', fg: s.kind === k ? '#ffffff' : INK, pick: () => set({ kind: k }) })),
-      noteText: s.noteText, evText: s.evText, evTime: s.evTime, exoText: s.exoText, firmText: s.firmText, buyText: s.buyText, email: s.email,
-      typeNote: typing('noteText'), typeEv: typing('evText'), typeTime: typing('evTime'), typeExo: typing('exoText'), typeFirm: typing('firmText'), typeBuy: typing('buyText'), typeEmail: typing('email'),
-      addNote, addEv, keyNote: (e) => { if (e.key === 'Enter') addNote(); }, keyEv: (e) => { if (e.key === 'Enter') addEv(); },
-      pasteNote: (e) => { if (this.paste(e.clipboardData.getData('text'))) e.preventDefault(); },
-      platesL: [...plates].reverse(), platesR: plates,
-      sport: {
-        name: sName, color: SPORTS[sName].c, slide: 'translateX(' + NAMES.indexOf(sName) * 100 + '%)', edit, free: !linked, linked, editLabel: s.edit ? 'Terminé' : 'Modifier les exos',
-        progress: !list.length ? 'Séance à définir' : done.length === list.length ? 'Séance finie, bien joué' : done.length ? done.length + (done.length > 1 ? ' exos faits sur ' : ' exo fait sur ') + list.length : 'Prochaine séance',
-        exos: list.map((name) => {
-          const y = done.includes(name);
-          return {
-            key: name, name, on: y, bg: y && !s.edit ? INK : 'transparent', fg: y && !s.edit ? '#ffffff' : INK, label: s.edit ? 'Retirer ' + name : name,
-            toggle: () => { if (auto.includes(name)) return; if (s.edit) this.change(() => setExos(list.filter((x) => x !== name))); else this.change(() => Store.put('dash:se:' + today, { done: { ...se.done, [sName]: y ? done.filter((x) => x !== name) : [...done, name] }, last: sName })); }
-          };
-        })
-      },
-      toggleEdit: () => this.morph({ edit: !s.edit }), addExo: form('exoText', [], (t) => { if (!list.includes(t)) setExos([...list, t]); }),
-      sports: NAMES.map((name) => ({ name, on: sName === name, fg: sName === name ? '#ffffff' : INK, pick: () => this.morph({ sport: name, edit: false }) })),
-      count: { none: !cur, has: !!cur, digits: digits(cn), word: cn === 0 ? 'c’est aujourd’hui' : cn === 1 ? 'jour avant' : 'jours avant', name: cur ? cur.title : '' },
-      counts: soon.length > 1 ? soon.map((c, i) => ({ id: c.id, short: c.title, on: ci === i, bg: ci === i ? INK : 'rgba(20,18,12,.14)', fg: ci === i ? '#ffffff' : INK, pick: () => set({ count: i }) })) : [],
-      notes: nShown.map((n) => ({
-        ...n, done: !!n.done, link: linkIn(n.text), bg: n.done ? 'rgba(255,255,255,.4)' : '#ffffff', tick: n.done ? INK : 'transparent', strike: n.done ? INK : 'transparent',
-        toggle: () => this.change(() => Store.put('dash:no:' + n.id, { ...strip(n), done: !n.done }), ['notes'])
-      })),
-      noNotes: !notes.length, hasDone: nOpen && notes.some((n) => n.done), clearDone: () => this.change(() => notes.filter((n) => n.done).forEach((n) => Store.del('dash:no:' + n.id)), ['notes']),
-      stages: STEPS.map((name, i) => {
-        const cards = firms.filter((f) => f.e === i).map((f) => {
-          const n = f.at ? gap(f.at, today) : 0, dark = i === 2;
-          return {
-            id: f.id, n: f.n, bg: dark ? INK : '#ffffff', fg: dark ? '#ffffff' : INK, btn: dark ? '#3a382f' : '#e9eef6',
-            sub: i === 0 ? 'Pas encore envoyée' : i === 3 ? 'A répondu' : n <= 0 ? 'Envoyée aujourd’hui' : 'Envoyée il y a ' + n + ' j',
-            canBack: i === 1 || i === 3, canRe: dark, canNext: i < 3, backL: f.n + ', étape précédente', nextL: f.n + ', étape suivante', delL: 'Retirer ' + f.n,
-            back: () => saveFirm(f, i === 1 ? { s: 0 } : { s: 1, at: i === 2 ? today : f.at }),
-            next: () => saveFirm(f, i === 0 ? { s: 1, at: today } : { s: 3 }),
-            del: () => this.change(() => Store.del('dash:fi:' + f.id), ['stage'])
-          };
-        });
-        return { name, cards, n: cards.length };
-      }),
-      addFirm: form('firmText', ['stage'], (t) => Store.put('dash:fi:' + newId(), { n: t, s: 0, at: today })),
-      buyZones: [false, true].map((ok) => {
-        const items = buys.filter((b) => !!b.ok === ok);
-        return {
-          name: ok ? 'Commandé' : 'À acheter', bg: ok ? INK : 'rgba(20,18,12,.12)', fg: ok ? '#ffffff' : INK, canAdd: !ok, canClear: ok && items.length > 0,
-          clear: () => this.change(() => items.forEach((b) => Store.del('dash:bu:' + b.id)), ['buy']),
-          items: items.map((b) => ({ ...b, label: b.name + ', passer en ' + (ok ? 'à acheter' : 'commandé'), toggle: () => this.change(() => Store.put('dash:bu:' + b.id, { ...strip(b), ok: !ok, at: Date.now() }), ['buy']) }))
-        };
-      }),
-      addBuy: form('buyText', ['buy'], (t) => Store.put('dash:bu:' + newId(), { name: t, at: Date.now() })),
-      sync: { label: sync[0], bg: sync[1], dot: sync[2] }, sheetOn: s.sheet,
-      openSheet: () => { if (!this.calm()) this.pending = { sheet: true }; set({ sheet: true, msg: '', email: s.email || (nut && nut.email) || '' }); },
-      closeSheet: () => set({ sheet: false }), login: (e) => this.login(e),
-      syncNow: async () => { set({ msg: 'Synchro…' }); await Sync.run(); set({ msg: Sync.state === 'ok' ? 'À jour.' : 'Pas possible : ' + Sync.err }); },
-      logout: () => { disk('dashapp:sess', null); disk('dashapp:seen', null); Sync.set('out'); set({ msg: 'Déconnecté. Tes données restent sur cet appareil.' }); },
-      sheet: {
-        out: !sess, in: !!sess, msg: s.msg, title: sess ? 'Tu es connecté' : 'Connecte cet appareil',
-        text: sess ? sess.email + (last ? ', dernière synchro ' + fr(new Date(last), { day: 'numeric', month: 'long' }) + ' à ' + new Date(last).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '') : 'Utilise le compte de Suivi nutrition. À faire une seule fois par appareil, ensuite il reste connecté.'
-      }
-    };
+  /* ---------- Affichage ---------- */
+  render() {
+    const s = this.state, i = TABS.findIndex((t) => t[0] === s.v), fwd = i > s.was, n = TABS.length;
+    return h('div.app.boot', { ref: this.root },
+      h('canvas.cv', { 'aria-hidden': true }),
+      h('main', null, h('section.view.v-' + s.v, { key: s.v, 'data-view': true, 'aria-label': TABS[i][1] }, this[s.v]())),
+      h('nav.tabs', { 'aria-label': 'Pages' }, h('div.tabw', null,
+        h('span.drop', { className: fwd ? 'fw' : 'bw', 'aria-hidden': true, style: { left: (i / n) * 100 + '%', right: ((n - 1 - i) / n) * 100 + '%' } }),
+        TABS.map(([k, name]) => btn('.tab', () => this.go(k), { key: k, className: k === s.v ? 'on' : '', 'aria-current': k === s.v ? 'page' : undefined }, ic(I[k]), name)))),
+      s.drag && s.drag.fly && h('div.fly', { style: { left: s.drag.x + 'px', top: s.drag.y + 'px' } }, s.drag.t),
+      s.toast && h('div.toast', { role: 'status', key: s.toast.msg }, h('span', null, s.toast.msg), btn('', s.toast.undo, null, 'Annuler')),
+      s.sheet && this.sheet());
+  }
+  dateBtn(v, put, name) {
+    const today = keyOf(this.state.now);
+    return h('label.dbt', { className: v ? (v < today ? 'has late' : 'has') : '', onClick: (e) => { const i = e.currentTarget.querySelector('input'); if (e.target !== i) e.preventDefault(); try { i.showPicker(); } catch (x) { i.focus(); } } },
+      v ? near(v, today) : ic(I.cal), h('input', { type: 'date', value: v || '', 'aria-label': name, onChange: (e) => put(e.target.value) }));
+  }
+  todos() {
+    return Store.list('dash:no:').sort((a, b) => !!a.done - !!b.done || (a.done ? (b.fin || 0) - (a.fin || 0) : (a.d || '9999').localeCompare(b.d || '9999')) || (b.at || 0) - (a.at || 0));
+  }
+  flipTodo(n) { this.act(() => Store.put('dash:no:' + n.id, { ...strip(n), done: !n.done, fin: Date.now() })); }
+  todoForm() {
+    const s = this.state;
+    return h('form.tdf', { onSubmit: (e) => this.addTodo(e) },
+      h('div.inp', null, h('input', { 'aria-label': 'Ajouter une chose à faire', placeholder: 'Ajouter…', enterKeyHint: 'done', value: s.todo, onChange: (e) => this.setState({ todo: e.target.value }), onPaste: (e) => this.paste(e) }), this.dateBtn(s.todoD, (v) => this.setState({ todoD: v }), 'Pour quel jour ?')),
+      h('button.rnd', { type: 'submit', 'aria-label': 'Ajouter' }, ic(I.plus)));
+  }
+  todoRow(n, full) {
+    const url = linkIn(n.text);
+    return h('div.tdr', { key: n.id, 'data-f': 'n' + n.id, className: n.done ? 'on' : '' },
+      btn('.tck', () => this.flipTodo(n), { 'aria-pressed': !!n.done }, h('span.ck', null, n.done && ic(I.check)), h('span.tx', null, n.text)),
+      url && h('a.lnk', { href: url, target: '_blank', rel: 'noopener', 'aria-label': 'Ouvrir le lien' }, ic(I.link)),
+      !n.done && this.dateBtn(n.d, (v) => this.act(() => { const { d, ...r } = strip(n); Store.put('dash:no:' + n.id, v ? { ...r, d: v } : r); }), 'Date de ' + n.text),
+      full && btn('.del', () => this.act(() => Store.del('dash:no:' + n.id), 'Tâche supprimée'), { 'aria-label': 'Supprimer ' + n.text }, ic(I.x)));
+  }
+  jour() {
+    const s = this.state, now = s.now, today = keyOf(now), m = now.getHours() * 60 + now.getMinutes(), list = Ev.on(today).filter((e) => e.k !== 'todo'), td = this.todos(), left = td.filter((x) => !x.done).length;
+    let nxt = null; if (!list.length) for (let i = 1; i < 60 && !nxt; i++) { const k = plus(today, i), e = Ev.on(k).filter((x) => x.k !== 'todo')[0]; if (e) nxt = e; }
+    // Quand la liste est longue, on garde ce qui n'est pas encore passé.
+    const up = list.filter((e) => e.a == null || e.a + e.d >= m), shown = list.length > 4 ? (up.length >= 4 ? up : list.slice(-4)).slice(0, 4) : list, day = Nut.c.days[today] || { kcal: 0, p: 0, c: 0, f: 0, k: 0, sel: 0 };
+    const st = { out: 'Se connecter', idle: '', ok: '', offline: 'Hors ligne', err: 'Synchro en pause' }[Sync.state];
+    return h(React.Fragment, null,
+      h('header.hd', null, h('h1', null, now.getHours() >= 18 || now.getHours() < 5 ? 'Bonsoir Enzo' : 'Salut Enzo'), btn('.syn', () => this.openSheet(), { className: 'st-' + Sync.state, 'aria-label': st || 'Synchronisation' }, st, h('i')), h('span.clk', null, pad(now.getHours()) + ':' + pad(now.getMinutes()))),
+      h('div.hm', null,
+        h('section.pan.q1', null,
+          btn('.qh', () => this.go('cal'), null, h('span.big', null, now.getDate()), h('span.qd', null, h('b', null, cap(fr(now, { weekday: 'long' }))), list.length ? list.length + (list.length > 1 ? ' choses prévues' : ' chose prévue') : 'Journée libre')),
+          h('div.trs.scr', null, shown.map((e) => btn('.tr', () => (e.firm ? this.edit(e) : this.go('cal', { open: today })), { key: e.id, 'data-f': 'h' + e.id, className: e.a != null && e.a + e.d < m ? 'old' : '' }, h('span.ti', null, ic(I[e.k])), h('span.tn', null, e.title), h('span.th', null, e.a == null ? 'Journée' : hh(e.a)))),
+            list.length > shown.length && h('p.more', null, 'et ' + (list.length - shown.length) + ' de plus dans l’agenda'),
+            !list.length && h('p.none', null, nxt ? ['Prochain : ', h('b', { key: 1 }, nxt.title), ', ' + near(nxt.day, today).toLowerCase() + (nxt.a == null ? '' : ' à ' + hh(nxt.a))] : 'Rien de prévu pour l’instant.')),
+          btn('.adb', () => { const a = Math.min(1320, Math.ceil((m + 1) / 60) * 60); this.go('cal', { open: today, f: { ...FREE, on: true, a: hm(a), b: hm(a + 60) } }); }, null, 'Ajouter')),
+        h('nav.pan.q2', { 'aria-label': 'Raccourcis' }, LINKS.map((l) => h('a.rd', { key: l[0], href: l[1], target: '_blank', rel: 'noopener', 'aria-label': l[0], title: l[0] }, ic(l[2])))),
+        btn('.pan.q3', () => this.go('prog', { pg: 'kcal' }), null, h('span.pt', null, Sync.sess() ? 'Mangé aujourd’hui' : 'Connecte-toi pour voir tes repas'), h('span.md', null, nf(Math.round(day.kcal)), h('span.un', null, 'kcal')),
+          h('span.mcs', null, [['Protéines', nf(day.p), 'g'], ['Glucides', nf(day.c), 'g'], ['Lipides', nf(day.f), 'g'], ['Potassium', nf(day.k), 'mg'], ['Sel', nf(day.sel, 1), 'g']].map((x) => h('span.mc', { key: x[0] }, h('span', null, x[0]), h('b', null, x[1], h('small', null, ' ' + x[2])))))),
+        h('section.pan.q4', null, h('h2.pt', null, 'À faire', h('span', null, left || '')), this.todoForm(), h('div.tds.scr', null, td.map((n) => this.todoRow(n)), !td.length && h('p.none', null, 'Rien à faire. Ajoute ta première tâche.')))));
+  }
+  cal() {
+    const s = this.state, set = (v) => this.setState(v), today = keyOf(s.now), T = s.now, m0 = new Date(T.getFullYear(), T.getMonth() + s.mo, 1), lead = (m0.getDay() + 6) % 7, len = new Date(m0.getFullYear(), m0.getMonth() + 1, 0).getDate();
+    const cells = Array.from({ length: Math.ceil((lead + len) / 7) * 7 }, (_, i) => new Date(m0.getFullYear(), m0.getMonth(), 1 - lead + i)), next = [];
+    for (let i = 0; i < 120 && next.length < 7; i++) { const k = plus(today, i); for (const e of Ev.on(k)) if (!e.done && !(e.rep && next.some((x) => x.id === e.id)) && !(i === 0 && e.a != null && e.a + e.d < T.getHours() * 60 + T.getMinutes())) next.push(e); }
+    const room = cells.length > 35 ? 1 : 2;
+    return h(React.Fragment, null,
+      h('div.pan.mo', null,
+        h('header.mh', null, h('div.mt', null, !s.mo && h('span.big', null, T.getDate()), h('h2', null, cap(fr(m0, { month: 'long' })), h('span', null, m0.getFullYear()))),
+          h('div.nv', null, !!s.mo && btn('.td', () => set({ mo: 0 }), null, 'Aujourd’hui'), btn('.rb', () => set({ mo: s.mo - 1 }), { 'aria-label': 'Mois précédent' }, ic(I.back)), btn('.rb', () => set({ mo: s.mo + 1 }), { 'aria-label': 'Mois suivant' }, ic(I.next)))),
+        h('div.wl', { 'aria-hidden': true }, ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'].map((d) => h('span', { key: d }, d))),
+        h('div.mg', null, cells.map((d) => {
+          const k = keyOf(d), ev = Ev.on(k), show = ev.length > room + 1 || (ev.length > room && room === 1) ? ev.slice(0, room) : ev.slice(0, room + 1), rest = ev.length - show.length;
+          return btn('.dy', this.tap((e) => this.openDay(k, e)), { key: k, 'data-key': k, className: [d.getMonth() !== m0.getMonth() && 'out', k === today ? 'now' : k < today && 'past', s.drag && s.drag.over === k && 'over'].filter(Boolean).join(' '), 'aria-label': fr(d, { weekday: 'long', day: 'numeric', month: 'long' }) + (ev.length ? ', ' + ev.map((x) => x.title).join(', ') : ''),
+            onPointerDown: (e) => { const n = e.target.closest('[data-o]'), o = n && ev.find((x) => x.id === n.dataset.o); if (o) this.grab(o, e, 'month'); } },
+            h('span.nb', null, d.getDate()), h('span.evs', null, show.map((e) => h('span.ev', { key: e.id, 'data-o': e.id, className: (e.done ? 'dn ' : '') + (e.firm ? 'fix' : '') }, ic(I[e.k === 'todo' ? 'check' : e.k]), h('span', null, e.title))), rest > 0 && h('span.rest', null, '+' + rest)));
+        }))),
+      h('aside.pan.nx', null, h('h3', null, 'À venir'), h('div.nxs.scr', null, next.slice(0, 7).map((e) => btn('.ni', (x) => (e.firm ? this.edit(e) : this.openDay(e.day, x)), { key: e.id + e.day }, h('span.ti', null, ic(I[e.k === 'todo' ? 'check' : e.k])), h('span.nt', null, e.title), h('span.nw', null, near(e.day, today) + (e.a == null ? '' : ', ' + hh(e.a))))), !next.length && h('p.none', null, 'Rien de prévu. Touche un jour pour ajouter.'))),
+      s.open && this.dayView(today));
+  }
+  dayView(today) {
+    const s = this.state, set = (v) => this.setState(v), f = s.f, up = (v) => set({ f: { ...f, on: true, ...v } }), d = dateOf(s.open), all = Ev.on(s.open), flat = all.filter((e) => e.a == null), list = all.filter((e) => e.a != null);
+    const H0 = Math.min(7, ...list.map((e) => Math.floor(e.a / 60))) * 60, H1 = Math.max(23, ...list.map((e) => Math.ceil((e.a + e.d) / 60))) * 60, N = (H1 - H0) / 60, pc = (m) => ((Math.max(H0, Math.min(H1, m)) - H0) / (H1 - H0)) * 100;
+    // Deux choses en même temps se mettent côte à côte, seulement là où elles se touchent.
+    const pos = {}; let grp = [], end = -1; const flush = () => { const ln = []; grp.forEach((e) => { let c = ln.findIndex((x) => x <= e.a); if (c < 0) c = ln.length; ln[c] = e.a + e.d; pos[e.id] = [c]; }); grp.forEach((e) => { pos[e.id][1] = ln.length; }); grp = []; };
+    list.forEach((e) => { if (e.a >= end) { flush(); end = 0; } grp.push(e); end = Math.max(end, e.a + e.d); }); flush();
+    const mon = plus(s.open, -((d.getDay() + 6) % 7)), go = (k) => { const x = dateOf(k); set({ open: k, mo: (x.getFullYear() - s.now.getFullYear()) * 12 + x.getMonth() - s.now.getMonth(), f: FREE }); }, nowM = s.now.getHours() * 60 + s.now.getMinutes(), isNow = s.open === today && nowM > H0 && nowM < H1;
+    const g = s.drag, ser = f.src && f.src.rep, sum = all.length;
+    return h('div.pan.dv', null,
+      h('div.dl', { className: f.id != null ? 'tight' : '' },
+        btn('.bk0', () => this.closeDay(), null, ic(I.back), cap(fr(d, { month: 'long' }))),
+        h('div.dt', { className: f.on ? 'hid' : '' }, h('span.big', null, d.getDate()), h('div', null, h('h2', null, cap(fr(d, { weekday: 'long' }))), h('p', null, sum ? sum + (sum > 1 ? ' choses prévues' : ' chose prévue') : 'Journée libre'))),
+        h('div.ws', { className: f.on && !g ? 'hid' : '' }, btn('.wa', () => go(plus(s.open, -7)), { 'aria-label': 'Semaine précédente' }, ic(I.back)), Array.from({ length: 7 }, (_, i) => { const k = plus(mon, i), x = dateOf(k); return btn('.wk', () => go(k), { key: i, 'data-key': k, className: [k === s.open && 'on', Ev.on(k).length && 'has', g && g.over === k && 'over'].filter(Boolean).join(' '), 'aria-label': fr(x, { weekday: 'long', day: 'numeric', month: 'long' }) }, h('span', null, 'LMMJVSD'[i]), h('b', null, x.getDate())); }), btn('.wa', () => go(plus(s.open, 7)), { 'aria-label': 'Semaine suivante' }, ic(I.next))),
+        h('form.fm', { className: f.on ? 'show' : '', onSubmit: (e) => this.save(e) },
+          h('h3', null, f.id != null ? 'Modifier' : 'Ajouter'),
+          h('input', { 'aria-label': 'Quoi ?', placeholder: 'Quoi ? Ex. Dentiste', enterKeyHint: 'done', value: f.t, onChange: (e) => up({ t: e.target.value }) }),
+          ser && h('div.seg.sm', { role: 'group', 'aria-label': 'Ce qui change' }, [['Ce jour seulement', true], ['Toute la série', false]].map((x) => btn('', () => up({ one: x[1] }), { key: x[0], className: f.one === x[1] ? 'on' : '', 'aria-pressed': f.one === x[1] }, x[0]))),
+          f.id != null && h('label.fl', null, 'Le', h('input', { type: 'date', value: f.day, required: true, onChange: (e) => e.target.value && up({ day: e.target.value }) })),
+          !f.all && h('div.tm', null, h('label.fl', null, 'De', h('input', { type: 'time', step: 300, value: f.a, onChange: (e) => { const a = mn(e.target.value), w = Math.max(15, mn(f.b) - mn(f.a)); up({ a: e.target.value, ...(e.target.value ? { b: hm(Math.min(1439, a + w)) } : {}) }); } })), h('label.fl', null, 'À', h('input', { type: 'time', step: 300, value: f.b, onChange: (e) => up({ b: e.target.value }) }))),
+          h('div.tm', null, !(ser && f.one) && h('select', { 'aria-label': 'Répéter', value: f.r, onChange: (e) => up({ r: e.target.value }) }, REPS.map((x) => h('option', { key: x[0], value: x[0] }, x[1]))), btn('.alld', () => up({ all: !f.all }), { 'aria-pressed': f.all, className: f.all ? 'on' : '' }, 'Journée')),
+          f.r && !(ser && f.one) && h('div.tm', null, h('label.fl', null, 'Jusqu’au', h('input', { type: 'date', value: f.u, min: s.open, onChange: (e) => up({ u: e.target.value }) }))),
+          h('div.kd', null, Object.keys(KINDS).map((k) => btn('', () => up({ k }), { key: k, className: f.k === k ? 'on' : '', 'aria-pressed': f.k === k }, ic(I[k]), KINDS[k]))),
+          h('div.ac', null, h('button.ok', { type: 'submit' }, f.id != null ? 'Enregistrer' : 'Ajouter'), f.id != null && btn('.no', () => this.remove(), null, 'Supprimer'), btn('.no', () => set({ f: FREE }), { className: 'can' }, 'Annuler')))),
+      h('div.rt', null,
+        flat.length > 0 && h('div.ad', null, flat.map((e) => (e.note ? btn('.adi', this.tap(() => this.flipTodo(e.note)), { key: e.id, className: e.done ? 'dn' : '', onPointerDown: (x) => this.grab(e, x, 'day', H0, H1), 'aria-pressed': e.done }, h('span.ck', null, e.done && ic(I.check)), h('span', null, e.title)) : btn('.adi', this.tap(() => this.edit(e)), { key: e.id, onPointerDown: (x) => this.grab(e, x, 'day', H0, H1) }, ic(I[e.k]), h('span', null, e.title))))),
+        h('div.tk', null,
+          Array.from({ length: N }, (_, i) => { const t = H0 / 60 + i; return btn('.hr', this.tap(() => up({ id: null, src: null, day: '', one: true, all: false, t: f.id == null ? f.t : '', a: hm(t * 60), b: hm(Math.min(1439, t * 60 + 60)) })), { key: t, className: i % 2 ? 'odd' : '', style: { top: (i / N) * 100 + '%', height: 100 / N + '%' }, 'aria-label': 'Ajouter à ' + t + ' h' }, h('span', null, isNow && Math.abs(nowM - t * 60) < (f.on ? 50 : 28) ? '' : t + ' h')); }),
+          h('div.lay', null,
+            f.on && f.id == null && !f.all && h('div.gh', { style: { top: pc(mn(f.a)) + '%', height: Math.max(2.6, pc(mn(f.b)) - pc(mn(f.a))) + '%' } }, f.t || 'Nouveau'),
+            list.map((e) => { const me = g && g.id === e.id, a = me ? g.a : e.a, p = pos[e.id]; return btn('.bk', this.tap(() => this.edit(e)), { key: e.id, className: [e.d < 40 ? 'xs' : e.d < 100 && 'sh', f.id === e.id && 'sel', me && 'lift'].filter(Boolean).join(' '), onPointerDown: (x) => this.grab(e, x, 'day', H0, H1), style: { top: pc(a) + '%', height: pc(a + e.d) - pc(a) + '%', left: (p[0] / p[1]) * 100 + '%', width: 100 / p[1] + '%' } }, ic(I[e.k]), h('b', null, e.title), h('span', null, hh(a) + ' à ' + hh((a + e.d) % 1440)), e.rep && ic(I.rep)); })),
+          isNow && h('div.nl', { style: { top: pc(nowM) + '%' } }, h('span', null, hm(nowM))))),
+      !f.on && btn('.plus', () => up({}), null, 'Ajouter'));
+  }
+  prog() {
+    const s = this.state, set = (v) => this.setState(v), today = keyOf(s.now), D = Nut.c.days, keys = Array.from({ length: s.len }, (_, i) => plus(today, i - s.len + 1)), kg = s.pg === 'kg', u = { kcal: 'kcal', p: 'g', kg: 'kg' }[s.pg];
+    const v = keys.map((k) => (D[k] ? (kg ? D[k].kg : D[k].n ? D[k][s.pg] : 0) : 0)), has = v.filter(Boolean), past = v.map((x, i) => [x, keys[i]]).filter((x) => x[0] && x[1] !== today), dn = kg ? 1 : 0, f = (x) => nf(x, dn);
+    const lo = kg && has.length ? Math.floor((Math.min(...has) - 0.4) * 2) / 2 : 0, hi = has.length ? (kg ? Math.ceil((Math.max(...has) + 0.4) * 2) / 2 : Math.ceil(Math.max(...has, s.pg === 'p' ? Nut.c.goal : 0) * 1.06 / (s.pg === 'p' ? 50 : 500)) * (s.pg === 'p' ? 50 : 500)) : 1, y = (x) => ((x - lo) / (hi - lo)) * 100;
+    let at = s.at; if (at == null || at >= s.len || !v[at]) { at = v.length - 1; while (at > 0 && !v[at]) at--; }
+    const lbl = (k) => near(k, today).replace(/^./, (c) => (gap(k, today) < 2 ? c.toLowerCase() : c)), day = (k) => (gap(k, today) === 1 ? 'hier' : 'le ' + fr(dateOf(k), { day: 'numeric', month: 'short' })), best = [...past].sort((a, b) => b[0] - a[0]), avg = past.length ? past.reduce((a, b) => a + b[0], 0) / past.length : 0, pts = v.map((x, i) => [x, i]).filter((x) => x[0]);
+    const stats = !has.length ? [] : kg ? [[(has[has.length - 1] - has[0] >= 0 ? '+' : '−') + nf(Math.abs(has[has.length - 1] - has[0]), 1) + ' kg', 'sur la période'], [f(Math.min(...has)) + ' à ' + f(Math.max(...has)) + ' kg', 'du plus bas au plus haut'], [has.length, has.length > 1 ? 'pesées' : 'pesée']]
+      : !past.length ? [] : [[f(avg) + ' ' + u, 'par jour en moyenne'], ...(s.pg === 'p' ? [[past.filter((x) => x[0] >= Nut.c.goal).length + ' / ' + past.length, 'jours à ' + Nut.c.goal + ' g ou plus']] : []), [f(best[0][0]) + ' ' + u, 'au plus haut, ' + day(best[0][1])], ...(s.pg === 'kcal' ? [[f(best[best.length - 1][0]) + ' kcal', 'au plus bas, ' + day(best[best.length - 1][1])]] : [])];
+    return h('div.pan.cp', null,
+      h('div.ctop', null, h('div.seg', { role: 'group', 'aria-label': 'Courbe' }, [['kcal', 'Calories'], ['p', 'Protéines'], ['kg', 'Poids']].map((x) => btn('', () => set({ pg: x[0], at: null }), { key: x[0], className: s.pg === x[0] ? 'on' : '', 'aria-pressed': s.pg === x[0] }, x[1]))),
+        h('div.seg.len', { role: 'group', 'aria-label': 'Période' }, [7, 30].map((n) => btn('', () => set({ len: n, at: null }), { key: n, className: s.len === n ? 'on' : '', 'aria-pressed': s.len === n }, n + ' jours')))),
+      h('div.ph', null, h('p.val', null, has.length ? f(v[at]) : '–', h('span.un', null, u)), h('p.wh', null, has.length ? (gap(keys[at], today) > 1 ? fr(dateOf(keys[at]), { weekday: 'long', day: 'numeric', month: 'long' }) : lbl(keys[at])) : '')),
+      h('div.chart', { onPointerLeave: () => set({ at: null }) },
+        has.length > 0 && [0.5, 1].map((q) => h('span.gl', { key: q, style: { bottom: q * 100 + '%' } }, h('i', null, f(lo + (hi - lo) * q)))),
+        s.pg === 'p' && has.length > 0 && h('span.goal', { style: { bottom: y(Nut.c.goal) + '%' } }, h('i', null, 'Objectif ' + Nut.c.goal + ' g')),
+        kg && pts.length > 1 && h('svg.ln', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': true }, h('path', { d: 'M' + pts.map(([x, i]) => ((i + 0.5) / s.len) * 100 + ' ' + (100 - y(x))).join('L'), vectorEffect: 'non-scaling-stroke' })),
+        h('div.bars', null, v.map((x, i) => btn('.bar', () => set({ at: i }), { key: keys[i], className: (i === at && x ? 'on ' : '') + (kg ? 'pt' : ''), disabled: !x, onPointerEnter: () => x && set({ at: i }), 'aria-label': fr(dateOf(keys[i]), { day: 'numeric', month: 'long' }) + ' : ' + (x ? f(x) + ' ' + u : 'rien') }, x ? (kg ? h('b', { style: { bottom: y(x) + '%' } }) : h('i', { style: { height: y(x) + '%' } })) : null))),
+        !has.length && h('p.none.mid', null, Sync.sess() ? (kg ? 'Aucune pesée sur cette période.' : 'Aucun repas sur cette période.') : 'Connecte-toi pour voir tes repas.')),
+      h('div.axis', { 'aria-hidden': true, className: s.len === 7 ? 'wk7' : '' }, s.len === 7 ? keys.map((k) => h('span', { key: k }, fr(dateOf(k), { weekday: 'short' }).replace('.', ''))) : [h('span', { key: 1 }, fr(dateOf(keys[0]), { day: 'numeric', month: 'short' })), h('span', { key: 2 }, fr(dateOf(keys[15]), { day: 'numeric', month: 'short' })), h('span', { key: 3 }, 'aujourd’hui')]),
+      h('div.stats', null, stats.map((x, i) => h('div', { key: i }, h('b', null, x[0]), h('span', null, x[1])))));
+  }
+  listes() {
+    const s = this.state, set = (v) => this.setState(v), today = keyOf(s.now), td = this.todos(), buys = Store.list('dash:bu:').sort((a, b) => !!a.ok - !!b.ok || (a.at || 0) - (b.at || 0));
+    const firms = Store.list('dash:fi:').map((x) => ({ ...x, e: stepOf(x, today) })).sort((a, b) => [2, 0, 1, 3, 4].indexOf(a.e) - [2, 0, 1, 3, 4].indexOf(b.e) || (reOf(a) || '').localeCompare(reOf(b) || '') || a.n.localeCompare(b.n)), list = firms.filter((x) => s.filt < 0 || x.e === s.filt || x.id === s.ed);
+    const put = (x, v) => this.act(() => { const { e, ...r } = strip(x); Store.put('dash:fi:' + x.id, { ...r, ...v }); }), step = (x, n) => put(x, { s: n === 2 ? 1 : n, ...(n === 1 && !x.s ? { at: today, re: plus(today, RELANCE) } : {}), ...(n === 2 ? { at: x.s ? x.at : today, re: today } : {}), ...(n === 1 && x.e === 2 ? { re: plus(today, RELANCE) } : {}) });
+    const D = (k) => fr(dateOf(k), { day: 'numeric', month: 'short' });
+    return h(React.Fragment, null,
+      h('div.seg.sub', { role: 'group', 'aria-label': 'Liste' }, [['stage', 'Stage'], ['todo', 'À faire'], ['buy', 'Achats']].map((x) => btn('', () => set({ sub: x[0] }), { key: x[0], className: s.sub === x[0] ? 'on' : '', 'aria-pressed': s.sub === x[0] }, x[1]))),
+      h('div.ls', { className: 'at-' + s.sub },
+        h('section.pan.l1', null, h('h2', null, 'Stage'),
+          h('form.tdf', { onSubmit: (e) => { e.preventDefault(); const t = s.firm.trim(), id = newId(); if (t) this.act(() => Store.put('dash:fi:' + id, { n: t, s: 0, at: '' }), '', { firm: '', ed: id, filt: -1 }); } }, h('div.inp', null, h('input', { 'aria-label': 'Nom de l’entreprise', placeholder: 'Ajouter une entreprise…', enterKeyHint: 'done', value: s.firm, onChange: (e) => set({ firm: e.target.value }) })), h('button.rnd', { type: 'submit', 'aria-label': 'Ajouter' }, ic(I.plus))),
+          firms.length > 0 && h('div.flt', null, [-1, 0, 1, 2, 3, 4].map((n) => { const c = n < 0 ? firms.length : firms.filter((x) => x.e === n).length; return (c > 0 || n === s.filt) && btn('', () => set({ filt: n, ed: null }), { key: n, className: s.filt === n ? 'on' : '', 'aria-pressed': s.filt === n }, n < 0 ? 'Toutes' : STEPS[n], h('b', null, c)); })),
+          h('div.fis.scr', null, list.map((x) => {
+            const op = s.ed === x.id, re = reOf(x);
+            return h('div.fi.box', { key: x.id, 'data-f': 'f' + x.id, className: 's' + x.e + (op ? ' open' : '') },
+              btn('.fih', () => set({ ed: op ? null : x.id }), { 'aria-expanded': op }, h('span.fn', null, x.n), h('span.fs', null, STEPS[x.e]), h('span.fd', null, x.s ? (x.at ? 'Envoyée le ' + D(x.at) : '') : 'Pas encore envoyée'), h('span.fr', null, x.e === 2 ? (re < today ? 'Relance prévue le ' + D(re) : 'À relancer aujourd’hui') : x.s === 1 && re ? 'Relance le ' + D(re) : '')),
+              op && h('div.fie', null,
+                h('div.flt', { role: 'group', 'aria-label': 'Étape' }, STEPS.map((n, i) => btn('', () => step(x, i), { key: n, className: x.e === i ? 'on' : '', 'aria-pressed': x.e === i }, n))),
+                x.e === 2 && btn('.ok', () => put(x, { re: plus(today, RELANCE) }), null, 'C’est relancé, me le rappeler dans ' + RELANCE + ' jours'),
+                h('div.tm', null, h('label.fl', null, 'Envoyée le', h('input', { type: 'date', value: x.s ? x.at || '' : '', onChange: (e) => put(x, { at: e.target.value, ...(e.target.value && !x.s ? { s: 1 } : {}), ...(e.target.value ? { re: plus(e.target.value, RELANCE) } : {}) }) })), h('label.fl', null, 'Relancer le', h('input', { type: 'date', value: x.s === 1 ? re : '', disabled: x.s !== 1, onChange: (e) => put(x, { re: e.target.value }) }))),
+                h('input', { 'aria-label': 'Note sur ' + x.n, placeholder: 'Contact, lien de l’offre, poste…', defaultValue: x.w || '', key: x.id + (x.w || ''), onBlur: (e) => { if (e.target.value !== (x.w || '')) put(x, { w: e.target.value }); }, onKeyDown: (e) => { if (e.key === 'Enter') e.target.blur(); } }),
+                h('div.ac', null, linkIn(x.w || '') && h('a.no', { href: linkIn(x.w), target: '_blank', rel: 'noopener' }, 'Ouvrir le lien'), btn('.no', () => this.act(() => Store.del('dash:fi:' + x.id), x.n + ' supprimée', { ed: null }), null, 'Supprimer'), btn('.no', () => set({ ed: null }), null, 'Fermer'))));
+          }), !firms.length && h('p.none', null, 'Ajoute les entreprises où tu postules. Tu verras la date d’envoi, et la relance se mettra toute seule dans l’agenda ' + RELANCE + ' jours après.'))),
+        h('section.pan.l2', null, h('h2', null, 'À faire', td.some((n) => n.done) && btn('.clr', () => this.act(() => td.filter((n) => n.done).forEach((n) => Store.del('dash:no:' + n.id)), 'Tâches faites effacées'), null, 'Effacer les faites')), this.todoForm(), h('div.tds.scr', null, td.map((n) => this.todoRow(n, true)), !td.length && h('p.none', null, 'Rien à faire. Mets une date à une tâche et elle apparaît aussi dans l’agenda.'))),
+        h('section.pan.l3', null, h('h2', null, 'Achats', buys.some((b) => b.ok) && btn('.clr', () => this.act(() => buys.filter((b) => b.ok).forEach((b) => Store.del('dash:bu:' + b.id)), 'Achats commandés effacés'), null, 'Effacer les commandés')),
+          h('form.tdf', { onSubmit: (e) => { e.preventDefault(); const t = s.buy.trim(); if (t) this.act(() => Store.put('dash:bu:' + newId(), { name: t, at: Date.now() }), '', { buy: '' }); } }, h('div.inp', null, h('input', { 'aria-label': 'Ajouter un achat', placeholder: 'Ajouter…', enterKeyHint: 'done', value: s.buy, onChange: (e) => set({ buy: e.target.value }) })), h('button.rnd', { type: 'submit', 'aria-label': 'Ajouter' }, ic(I.plus))),
+          h('div.tds.scr', null, buys.map((b) => h('div.tdr', { key: b.id, 'data-f': 'b' + b.id, className: b.ok ? 'on' : '' }, btn('.tck', () => this.act(() => Store.put('dash:bu:' + b.id, { ...strip(b), ok: !b.ok, at: Date.now() })), { 'aria-pressed': !!b.ok }, h('span.ck', null, b.ok && ic(I.check)), h('span.tx', null, b.name)), b.ok && h('span.cm', null, 'Commandé'), btn('.del', () => this.act(() => Store.del('dash:bu:' + b.id), 'Achat supprimé'), { 'aria-label': 'Supprimer ' + b.name }, ic(I.x)))), !buys.length && h('p.none', null, 'Rien à acheter.')))));
+  }
+  openSheet() { const n = disk('ntsync:sess'); this.setState((s) => ({ sheet: true, msg: '', email: s.email || (n && n.email) || '' })); }
+  sheet() {
+    const s = this.state, se = Sync.sess(), last = disk('dashapp:last'), off = () => this.setState({ sheet: false });
+    return h('div.ov', { onClick: (e) => { if (e.target === e.currentTarget) off(); } }, h('div.sht', { role: 'dialog', 'aria-modal': true, 'aria-label': 'Synchronisation' },
+      h('h2', null, se ? 'Tu es connecté' : 'Connecte cet appareil'),
+      h('p', null, se ? se.email + (last ? '. Dernière synchro ' + near(keyOf(new Date(last)), keyOf(s.now)).toLowerCase() + ' à ' + new Date(last).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '.' : '') : 'Utilise le compte de Suivi nutrition. À faire une seule fois par appareil, ensuite il reste connecté.'),
+      !se && h('form', { onSubmit: (e) => this.login(e) }, h('label', null, 'E-mail', h('input', { type: 'email', name: 'email', autoComplete: 'username', required: true, defaultValue: s.email || (disk('ntsync:sess') || {}).email || '' })), h('label', null, 'Mot de passe', h('input', { type: 'password', name: 'password', autoComplete: 'current-password', required: true })), h('button.ok', { type: 'submit' }, 'Se connecter')),
+      h('p.msg', { role: 'status' }, s.msg),
+      h('div.ac', null, se && btn('.ok', async () => { this.setState({ msg: 'Synchro…' }); await Sync.run(); this.setState({ msg: Sync.state === 'ok' ? 'À jour.' : 'Pas possible : ' + Sync.err }); }, null, 'Synchroniser'), se && btn('.no', () => { disk('dashapp:sess', null); disk('dashapp:seen', null); Nut.clear(); Live.close(); Sync.set('out'); this.setState({ msg: 'Déconnecté. Tes listes restent sur cet appareil.' }); }, null, 'Se déconnecter'), btn('.no', off, null, se ? 'Fermer' : 'Plus tard'))));
   }
 }
 ReactDOM.createRoot(document.getElementById('app')).render(React.createElement(Dash));
