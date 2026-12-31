@@ -208,6 +208,8 @@ const I = {
   stage: 'M4 8h16v12H4zM9 8V5h6v3M4 13h16', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', link: 'M8 16L18 6M10 6h8v8', rep: 'M4 11a7 7 0 0 1 12-4l3 3M20 13a7 7 0 0 1-12 4l-3-3M19 5v5h-5M5 19v-5h5', check: 'M5 13l4 4L19 7'
 };
 const KINDS = { sport: 'Sport', cours: 'Cours', important: 'Important', perso: 'Perso' };
+// Deuxième rappel, en minutes avant l'événement.
+const RAPS = [[0, 'Pas de rappel en plus'], [120, 'Rappel en plus 2 h avant'], [180, 'Rappel en plus 3 h avant'], [360, 'Rappel en plus 6 h avant'], [720, 'Rappel en plus 12 h avant'], [1440, 'Rappel en plus la veille']];
 const REPS = [['', 'Ne se répète pas'], ['d', 'Tous les jours'], ['w', 'Toutes les semaines'], ['2w', 'Toutes les 2 semaines'], ['m', 'Tous les mois']];
 const STEPS = ['À envoyer', 'Envoyée', 'À relancer', 'Réponse', 'Refus'];
 const RELANCE = 10;
@@ -250,7 +252,7 @@ const Ev = {
 };
 const reOf = (f) => f.re || (f.at ? plus(f.at, RELANCE) : '');
 const stepOf = (f, today) => (f.s === 1 && reOf(f) && reOf(f) <= today ? 2 : f.s || 0);
-const FREE = { on: false, id: null, src: null, t: '', a: '12:00', b: '13:00', all: false, k: 'perso', r: '', u: '', day: '', one: true };
+const FREE = { on: false, id: null, src: null, t: '', a: '12:00', b: '13:00', all: false, k: 'perso', r: '', u: '', al: 0, day: '', one: true };
 
 class Dash extends React.Component {
   constructor(p) {
@@ -363,14 +365,14 @@ class Dash extends React.Component {
   edit(o) {
     if (o.firm) return this.go('listes', { sub: 'stage', ed: o.firm, filt: -1 });
     const e = o.src;
-    this.setState({ f: { on: true, id: e.id, src: o, t: e.title, a: o.a == null ? '12:00' : hm(o.a), b: o.a == null ? '13:00' : hm(Math.min(1439, o.a + o.d)), all: o.a == null, k: o.k, r: e.r || '', u: e.u || '', day: o.day, one: !!e.r } });
+    this.setState({ f: { on: true, id: e.id, src: o, t: e.title, a: o.a == null ? '12:00' : hm(o.a), b: o.a == null ? '13:00' : hm(Math.min(1439, o.a + o.d)), all: o.a == null, k: o.k, r: e.r || '', u: e.u || '', al: e.al || 0, day: o.day, one: !!e.r } });
   }
   save(ev) {
     ev.preventDefault();
     const { f, open } = this.state, title = f.t.trim();
     if (!title) { const i = this.el.querySelector('.fm input'); if (i) i.focus(); return; }
     const day = f.day || open, a = mn(f.a || '12:00'), b = mn(f.b || ''), time = f.all ? { t: '' } : { t: hm(a), e: hm(b > a ? b : Math.min(1439, a + 60)) };
-    const base = { title, k: f.k, ...time }, rep = f.r ? { r: f.r, ...(f.u && f.u >= day ? { u: f.u } : {}) } : {}, next = { f: FREE, open: day };
+    const base = { title, k: f.k, ...time, ...(f.al && !f.all ? { al: f.al } : {}) }, rep = f.r ? { r: f.r, ...(f.u && f.u >= day ? { u: f.u } : {}) } : {}, next = { f: FREE, open: day };
     if (f.id == null) return this.act(() => Store.put('dash:ev:' + newId(), { d: day, ...base, ...rep }), '', next);
     const old = f.src.src;
     if (old.r && f.one) return this.act(() => { Store.put('dash:ev:' + f.id, { ...strip(old), x: [...(old.x || []), f.src.day] }); Store.put('dash:ev:' + newId(), { d: day, ...base }); }, 'Modifié ce jour seulement', next);
@@ -528,6 +530,7 @@ class Dash extends React.Component {
           !f.all && h('div.tm', null, h('label.fl', null, 'De', h('input', { type: 'time', step: 300, value: f.a, onChange: (e) => { const a = mn(e.target.value), w = Math.max(15, mn(f.b) - mn(f.a)); up({ a: e.target.value, ...(e.target.value ? { b: hm(Math.min(1439, a + w)) } : {}) }); } })), h('label.fl', null, 'À', h('input', { type: 'time', step: 300, value: f.b, onChange: (e) => up({ b: e.target.value }) }))),
           h('div.tm', null, !(ser && f.one) && h('select', { 'aria-label': 'Répéter', value: f.r, onChange: (e) => up({ r: e.target.value }) }, REPS.map((x) => h('option', { key: x[0], value: x[0] }, x[1]))), btn('.alld', () => up({ all: !f.all }), { 'aria-pressed': f.all, className: f.all ? 'on' : '' }, 'Journée')),
           f.r && !(ser && f.one) && h('div.tm', null, h('label.fl', null, 'Jusqu’au', h('input', { type: 'date', value: f.u, min: s.open, onChange: (e) => up({ u: e.target.value }) }))),
+          !f.all && h('select', { 'aria-label': 'Rappel en plus', value: f.al, onChange: (e) => up({ al: +e.target.value }) }, RAPS.map((x) => h('option', { key: x[0], value: x[0] }, x[1]))),
           h('div.kd', null, Object.keys(KINDS).map((k) => btn('', () => up({ k }), { key: k, className: f.k === k ? 'on' : '', 'aria-pressed': f.k === k }, ic(I[k]), KINDS[k]))),
           h('div.ac', null, h('button.ok', { type: 'submit' }, f.id != null ? 'Enregistrer' : 'Ajouter'), f.id != null && btn('.no', () => this.remove(), null, 'Supprimer'), btn('.no', () => set({ f: FREE }), { className: 'can' }, 'Annuler')))),
       h('div.rt', null,

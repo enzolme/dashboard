@@ -1,5 +1,5 @@
 // Garde l'appli utilisable hors connexion, en prenant la dernière version dès qu'il y a du réseau.
-const CACHE = 'dashboard-v4';
+const CACHE = 'dashboard-v5';
 const SHELL = ['./', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './vendor/react.js', './vendor/react-dom.js', './vendor/geist.woff2'];
 
 self.addEventListener('install', (e) => {
@@ -32,7 +32,7 @@ self.addEventListener('fetch', (e) => {
 // Notification envoyée par serveur/index.ts
 self.addEventListener('push', (e) => {
   let n = {}; try { n = e.data.json(); } catch (x) { /* message vide */ }
-  e.waitUntil(self.registration.showNotification(n.title || 'Dashboard', { body: n.body || '', tag: n.tag || 'dash', icon: './icon-192.png', lang: 'fr' }));
+  e.waitUntil(self.registration.showNotification(n.title || 'Dashboard', { body: n.body || '', tag: n.tag || 'dash', icon: './icon-192.png', lang: 'fr', requireInteraction: !!n.stay }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

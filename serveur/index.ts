@@ -23,7 +23,7 @@ async function send(s: any, n: any) {
   const r = await fetch(s.endpoint, {
     method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10000),
     headers: { Authorization: await vapid(s.endpoint, conf.keys, APP), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(n.ttl), Urgency: 'high' },
-    body: await seal(JSON.stringify({ title: n.title, body: n.body, tag: n.tag }), s.p256dh, s.auth)
+    body: await seal(JSON.stringify({ title: n.title, body: n.body, tag: n.tag, stay: n.stay }), s.p256dh, s.auth)
   });
   const why = r.ok ? '' : (await r.text()).slice(0, 200);
   if (!r.ok) console.log('refus', new URL(s.endpoint).host, r.status, why);

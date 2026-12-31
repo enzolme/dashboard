@@ -32,9 +32,9 @@ export function due(rows, { day, min }) {
   const evs = of('dash:ev:').filter((e) => e.d), out = [];
   for (const [k, off] of [[day, 0], [plus(day, 1), 1440]]) for (const e of evs) {
     if (!isT(e.t) || !hits(e, k)) continue;
-    const left = off + mn(e.t) - min;
-    // 10 min de marge si un passage est manqué
-    if (left > 0 && left <= lead && left > lead - 10) out.push({ tag: 'ev:' + e.id + ':' + k + ':' + e.t, title: e.title || 'Sans titre', body: 'Dans ' + wait(left) + ', à ' + e.t + (isT(e.e) ? ' (jusqu’à ' + e.e + ')' : ''), ttl: left * 60 });
+    const left = off + mn(e.t) - min, al = +e.al || 0;
+    // Rappel habituel, puis rappel en plus (e.al). 10 min de marge si un passage est manqué.
+    for (const n of al > lead ? [lead, al] : [lead]) if (left > 0 && left <= n && left > n - 10) out.push({ tag: 'ev:' + e.id + ':' + k + ':' + e.t + (n === al ? ':+' : ''), title: e.title || 'Sans titre', body: (off && left >= 720 ? 'Demain' : 'Dans ' + wait(left)) + ', à ' + e.t + (isT(e.e) ? ' (jusqu’à ' + e.e + ')' : ''), ttl: left * 60, stay: al > 0 });
   }
   if (min >= am && min < am + 30) {
     const on = evs.filter((e) => hits(e, day)), hm = on.filter((e) => isT(e.t)).sort((a, b) => mn(a.t) - mn(b.t));

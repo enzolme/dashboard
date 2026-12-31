@@ -17,7 +17,7 @@ La modification la plus récente gagne, fiche par fiche. `value._t` = heure de l
 
 | Clé | Contenu |
 | --- | --- |
-| `dash:ev:<id>` | événement `{"d":"2027-01-19","t":"15:00","e":"16:00","k":"perso","title":"Coiffeur"}`. `k` = `sport`, `cours`, `important`, `perso`. `t` vide = journée entière. Répétition facultative : `r` = `d`, `w`, `2w` ou `m`, `u` = dernier jour, `x` = jours retirés de la série |
+| `dash:ev:<id>` | événement `{"d":"2027-01-19","t":"15:00","e":"16:00","k":"perso","title":"Coiffeur"}`. `k` = `sport`, `cours`, `important`, `perso`. `t` vide = journée entière. Répétition facultative : `r` = `d`, `w`, `2w` ou `m`, `u` = dernier jour, `x` = jours retirés de la série. `al` facultatif = rappel en plus, en minutes avant ; la notification reste alors affichée là où l'appareil le permet |
 | `dash:no:<id>` | tâche `{"text":"…","done":false,"at":<ms>,"d":"2027-01-19"}`, `d` facultatif : la tâche apparaît ce jour-là dans l'agenda |
 | `dash:bu:<id>` | achat `{"name":"Whey","ok":false,"at":<ms>}`, `ok` = commandé |
 | `dash:fi:<id>` | entreprise `{"n":"Nom","s":1,"at":"2027-01-04","re":"2027-01-14","w":"note"}`, `s` = 0 à envoyer, 1 envoyée, 3 réponse, 4 refus ; `at` = date d'envoi ; `re` = date de relance (10 jours après l'envoi par défaut) |
