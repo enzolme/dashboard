@@ -21,9 +21,10 @@ La modification la plus récente gagne, fiche par fiche. `value._t` = heure de l
 | `dash:no:<id>` | tâche `{"text":"…","done":false,"at":<ms>,"d":"2027-01-19"}`, `d` facultatif : la tâche apparaît ce jour-là dans l'agenda |
 | `dash:bu:<id>` | achat `{"name":"Whey","ok":false,"at":<ms>}`, `ok` = commandé |
 | `dash:fi:<id>` | entreprise `{"n":"Nom","s":1,"at":"2027-01-04","re":"2027-01-14","w":"note"}`, `s` = 0 à envoyer, 1 envoyée, 3 réponse, 4 refus ; `at` = date d'envoi ; `re` = date de relance (10 jours après l'envoi par défaut) |
+| `dash:co:<date>` | compléments cochés ce jour-là `{"o3":1,"vi":1,"cr":0}` : oméga-3, vitamines, créatine. N'agit pas sur Suivi nutrition |
 | `dash:nf` | notifications `{"lead":30,"am":"08:00"}` : minutes avant un événement, heure du récap |
 
-Lecture seule : `nt:day-<date>` (repas, poids) et `nt:settings` de Suivi nutrition.
+Lecture seule : `nt:day-<date>` (repas, poids), `nt:supps` (compléments comptés dans les calories) et `nt:settings` de Suivi nutrition.
 
 ## Ajouter depuis Claude par copier-coller
 

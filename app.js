@@ -115,24 +115,31 @@ const Sync = {
 
 /* ---------- Repas et pesées de Suivi nutrition (lecture seule) ---------- */
 const Nut = {
-  c: disk('dashapp:nut') || { seen: {}, days: {}, goal: 140 },
+  c: disk('dashapp:nut2') || { seen: {}, days: {}, goal: 140, sup: null },
   async pull() {
     const d = new Date(); d.setDate(d.getDate() - 45);
-    const list = await Sync.api('kv?select=key,updated_at&or=' + encodeURIComponent('(and(key.like.nt:day-*,key.gte.nt:day-' + keyOf(d) + '),key.eq.nt:settings)'));
+    const list = await Sync.api('kv?select=key,updated_at&or=' + encodeURIComponent('(and(key.like.nt:day-*,key.gte.nt:day-' + keyOf(d) + '),key.eq.nt:settings,key.eq.nt:supps)'));
     const need = list.filter((r) => this.c.seen[r.key] !== r.updated_at).map((r) => '"' + r.key + '"');
     if (!need.length) return;
     const rows = await Sync.api('kv?select=key,value,updated_at&key=in.' + encodeURIComponent('(' + need.join(',') + ')'));
     for (const r of rows) {
       this.c.seen[r.key] = r.updated_at;
       if (r.key === 'nt:settings') { this.c.goal = +((r.value.goals || {}).p) || 140; continue; }
+      if (r.key === 'nt:supps') { this.c.sup = r.value.items || null; continue; }
       const t = { kcal: 0, p: 0, c: 0, f: 0, sel: 0, k: 0 };
       for (const e of r.value.entries || []) for (const k in t) t[k] += (+(e.v && e.v[k]) || 0) * (+e.g || 0) / 100;
-      this.c.days[r.key.slice(7)] = { ...t, n: (r.value.entries || []).length, kg: +r.value.kg || 0 };
+      this.c.days[r.key.slice(7)] = { ...t, n: (r.value.entries || []).length, kg: +r.value.kg || 0, skip: r.value.skip || [] };
     }
-    disk('dashapp:nut', this.c);
+    disk('dashapp:nut2', this.c);
     Store.heard.forEach((f) => f(() => {}));
   },
-  clear() { this.c = { seen: {}, days: {}, goal: 140 }; disk('dashapp:nut', null); }
+  // Repas du jour plus les compléments que Nutrition compte elle-même (liste par défaut tant qu'elle n'y a pas été modifiée).
+  day(k) {
+    const d = this.c.days[k] || { kcal: 0, p: 0, c: 0, f: 0, sel: 0, k: 0, n: 0, kg: 0, skip: [] }, o = { ...d };
+    for (const s of this.c.sup || [{ id: 'o3', from: '2026-12-22', v: { kcal: 36, f: 4 } }]) if (!s.off && k >= s.from && !d.skip.includes(s.id)) for (const x of ['kcal', 'p', 'c', 'f', 'sel', 'k']) o[x] += +(s.v || {})[x] || 0;
+    return o;
+  },
+  clear() { this.c = { seen: {}, days: {}, goal: 140, sup: null }; disk('dashapp:nut2', null); }
 };
 /* ---------- Notifications : le serveur les envoie même appli fermée (voir serveur/) ---------- */
 const Push = {
@@ -222,6 +229,12 @@ const LINKS = [
   ['LinkedIn', 'https://www.linkedin.com', 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6'],
   ['GitHub', 'https://github.com/enzolme', 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16'],
   ['YouTube', 'https://www.youtube.com', 'M4 5h16v14H4zM10 9l5 3-5 3z']
+];
+// Compléments à cocher chaque jour
+const COMP = [
+  ['o3', 'Oméga-3', 'M12 3c4 5 6 8 6 11.5a6 6 0 0 1-12 0C6 11 8 8 12 3zM9.5 14.5a2.5 2.5 0 0 0 2.5 2.5'],
+  ['vi', 'Vitamines', 'M10.5 20.5a5 5 0 0 1-7-7l10-10a5 5 0 0 1 7 7zM8.5 8.5l7 7'],
+  ['cr', 'Créatine', 'M5 4h14v4H5zM6.5 8v10a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2V8M6.5 13h11']
 ];
 const TABS = [['jour', 'Jour'], ['cal', 'Agenda'], ['prog', 'Courbes'], ['listes', 'Listes']];
 // h('div.a.b', { props }, enfants…)
@@ -474,7 +487,7 @@ class Dash extends React.Component {
     const s = this.state, now = s.now, today = keyOf(now), m = now.getHours() * 60 + now.getMinutes(), list = Ev.on(today).filter((e) => e.k !== 'todo'), td = this.todos(), left = td.filter((x) => !x.done).length;
     let nxt = null; if (!list.length) for (let i = 1; i < 60 && !nxt; i++) { const k = plus(today, i), e = Ev.on(k).filter((x) => x.k !== 'todo')[0]; if (e) nxt = e; }
     // Quand la liste est longue, on garde ce qui n'est pas encore passé.
-    const up = list.filter((e) => e.a == null || e.a + e.d >= m), shown = list.length > 4 ? (up.length >= 4 ? up : list.slice(-4)).slice(0, 4) : list, day = Nut.c.days[today] || { kcal: 0, p: 0, c: 0, f: 0, k: 0, sel: 0 };
+    const up = list.filter((e) => e.a == null || e.a + e.d >= m), shown = list.length > 4 ? (up.length >= 4 ? up : list.slice(-4)).slice(0, 4) : list, day = Nut.day(today), pris = Store.get('dash:co:' + today) || {};
     const st = { out: 'Se connecter', idle: '', ok: '', offline: 'Hors ligne', err: 'Synchro en pause' }[Sync.state];
     return h(React.Fragment, null,
       h('header.hd', null, h('h1', null, now.getHours() >= 18 || now.getHours() < 5 ? 'Bonsoir Enzo' : 'Salut Enzo'), btn('.syn', () => this.openSheet(), { className: 'st-' + Sync.state, 'aria-label': st || 'Synchronisation et notifications' }, st || (Push.state() === 'off' && 'Notifs'), h('i')), h('span.clk', null, pad(now.getHours()) + ':' + pad(now.getMinutes()))),
@@ -486,8 +499,9 @@ class Dash extends React.Component {
             !list.length && h('p.none', null, nxt ? ['Prochain : ', h('b', { key: 1 }, nxt.title), ', ' + near(nxt.day, today).toLowerCase() + (nxt.a == null ? '' : ' à ' + hh(nxt.a))] : 'Rien de prévu pour l’instant.')),
           btn('.adb', () => { const a = Math.min(1320, Math.ceil((m + 1) / 60) * 60); this.go('cal', { open: today, f: { ...FREE, on: true, a: hm(a), b: hm(a + 60) } }); }, null, 'Ajouter')),
         h('nav.pan.q2', { 'aria-label': 'Raccourcis' }, LINKS.map((l) => h('a.rd', { key: l[0], href: l[1], target: '_blank', rel: 'noopener', 'aria-label': l[0], title: l[0] }, ic(l[2])))),
-        btn('.pan.q3', () => this.go('prog', { pg: 'kcal' }), null, h('span.pt', null, Sync.sess() ? 'Mangé aujourd’hui' : 'Connecte-toi pour voir tes repas'), h('span.md', null, nf(Math.round(day.kcal)), h('span.un', null, 'kcal')),
+        h('section.pan.q3', null, btn('.q3b', () => this.go('prog', { pg: 'kcal' }), null, h('span.pt', null, Sync.sess() ? 'Mangé aujourd’hui' : 'Connecte-toi pour voir tes repas'), h('span.md', null, nf(Math.round(day.kcal)), h('span.un', null, 'kcal')),
           h('span.mcs', null, [['Protéines', nf(day.p), 'g'], ['Glucides', nf(day.c), 'g'], ['Lipides', nf(day.f), 'g'], ['Potassium', nf(day.k), 'mg'], ['Sel', nf(day.sel, 1), 'g']].map((x) => h('span.mc', { key: x[0] }, h('span', null, x[0]), h('b', null, x[1], h('small', null, ' ' + x[2])))))),
+          h('div.cps', { role: 'group', 'aria-label': 'Compléments pris aujourd’hui' }, COMP.map(([k, name, d]) => btn('.cmp', () => this.act(() => Store.put('dash:co:' + today, { ...pris, [k]: pris[k] ? 0 : 1 })), { key: k, className: pris[k] ? 'on' : '', 'aria-pressed': !!pris[k] }, ic(pris[k] ? I.check : d), name)))),
         h('section.pan.q4', null, h('h2.pt', null, 'À faire', h('span', null, left || '')), this.todoForm(), h('div.tds.scr', null, td.map((n) => this.todoRow(n)), !td.length && h('p.none', null, 'Rien à faire. Ajoute ta première tâche.')))));
   }
   cal() {
@@ -544,7 +558,7 @@ class Dash extends React.Component {
       !f.on && btn('.plus', () => up({}), null, 'Ajouter'));
   }
   prog() {
-    const s = this.state, set = (v) => this.setState(v), today = keyOf(s.now), D = Nut.c.days, keys = Array.from({ length: s.len }, (_, i) => plus(today, i - s.len + 1)), kg = s.pg === 'kg', u = { kcal: 'kcal', p: 'g', kg: 'kg' }[s.pg];
+    const s = this.state, set = (v) => this.setState(v), today = keyOf(s.now), D = Object.fromEntries(Object.keys(Nut.c.days).map((k) => [k, Nut.c.days[k].n ? Nut.day(k) : Nut.c.days[k]])), keys = Array.from({ length: s.len }, (_, i) => plus(today, i - s.len + 1)), kg = s.pg === 'kg', u = { kcal: 'kcal', p: 'g', kg: 'kg' }[s.pg];
     const v = keys.map((k) => (D[k] ? (kg ? D[k].kg : D[k].n ? D[k][s.pg] : 0) : 0)), has = v.filter(Boolean), past = v.map((x, i) => [x, keys[i]]).filter((x) => x[0] && x[1] !== today), dn = kg ? 1 : 0, f = (x) => nf(x, dn);
     const lo = kg && has.length ? Math.floor((Math.min(...has) - 0.4) * 2) / 2 : 0, hi = has.length ? (kg ? Math.ceil((Math.max(...has) + 0.4) * 2) / 2 : Math.ceil(Math.max(...has, s.pg === 'p' ? Nut.c.goal : 0) * 1.06 / (s.pg === 'p' ? 50 : 500)) * (s.pg === 'p' ? 50 : 500)) : 1, y = (x) => ((x - lo) / (hi - lo)) * 100;
     let at = s.at; if (at == null || at >= s.len || !v[at]) { at = v.length - 1; while (at > 0 && !v[at]) at--; }
