@@ -5,6 +5,7 @@ Appli web hébergée sur GitHub Pages, à installer sur Mac et iPhone. Quatre pa
 - `index.html` : styles
 - `app.js` : données, synchro, affichage, transition en points
 - `sw.js` : fonctionnement hors connexion. Changer le numéro de `CACHE` à chaque mise à jour.
+- `serveur/` : fonction Supabase `dash-notif` qui envoie les notifications (appelée chaque minute par la base)
 - `vendor/` : React 18 (licence MIT), police Geist (licence OFL)
 
 Aucune donnée personnelle n'est dans ce dépôt, qui est public.
@@ -20,6 +21,7 @@ La modification la plus récente gagne, fiche par fiche. `value._t` = heure de l
 | `dash:no:<id>` | tâche `{"text":"…","done":false,"at":<ms>,"d":"2027-01-19"}`, `d` facultatif : la tâche apparaît ce jour-là dans l'agenda |
 | `dash:bu:<id>` | achat `{"name":"Whey","ok":false,"at":<ms>}`, `ok` = commandé |
 | `dash:fi:<id>` | entreprise `{"n":"Nom","s":1,"at":"2027-01-04","re":"2027-01-14","w":"note"}`, `s` = 0 à envoyer, 1 envoyée, 3 réponse, 4 refus ; `at` = date d'envoi ; `re` = date de relance (10 jours après l'envoi par défaut) |
+| `dash:nf` | notifications `{"lead":30,"am":"08:00"}` : minutes avant un événement, heure du récap |
 
 Lecture seule : `nt:day-<date>` (repas, poids) et `nt:settings` de Suivi nutrition.
 
@@ -34,3 +36,7 @@ DASH|note|Rappeler le garage|2027-01-12
 DASH|achat|Whey
 DASH|stage|Nom de l'entreprise|1|2027-01-04
 ```
+
+## Notifications
+
+Chaque appareil activé a une ligne dans `push_subs` (sa propre adresse d'envoi et son fuseau horaire). Les clés d'envoi sont dans `private.push_conf`, jamais dans ce dépôt. `private.push_sent` évite d'envoyer deux fois la même. Si les règles de répétition changent dans `Ev.hits`, changer aussi `hits` dans `serveur/notif.js`.

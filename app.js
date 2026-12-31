@@ -91,6 +91,7 @@ const Sync = {
       await Nut.pull();
       disk('dashapp:last', Date.now());
       Live.open();
+      Push.keep();
       this.err = '';
       this.set('ok');
     } catch (e) {
@@ -132,6 +133,42 @@ const Nut = {
     Store.heard.forEach((f) => f(() => {}));
   },
   clear() { this.c = { seen: {}, days: {}, goal: 140 }; disk('dashapp:nut', null); }
+};
+/* ---------- Notifications : le serveur les envoie même appli fermée (voir serveur/) ---------- */
+const Push = {
+  key: 'BOv3eZgiXpUtQRDwALMl4IFS8ZqA5TQzRfI50F4zhk4V_gncDmQBs58bADwmOPc1ru0Ev8oi-lJx_oHRSIiFUeg',
+  ios: /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+  can: 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+  // 'on', 'off', 'non' (refusées), 'icone' (iPhone hors écran d'accueil) ou 'pas' (navigateur sans notifications)
+  state() { return !this.can ? (this.ios && !navigator.standalone ? 'icone' : 'pas') : Notification.permission === 'denied' ? 'non' : disk('dashapp:push') && Notification.permission === 'granted' ? 'on' : 'off'; },
+  set() { return { lead: 30, am: '08:00', ...Store.get('dash:nf') }; },
+  async save() {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.key });
+    const { endpoint, keys } = sub.toJSON();
+    await Sync.api('push_subs?on_conflict=endpoint', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ endpoint, user_id: Sync.sess().uid, p256dh: keys.p256dh, auth: keys.auth, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris', updated_at: new Date().toISOString() }]) });
+    disk('dashapp:push', endpoint);
+    return endpoint;
+  },
+  async test() {
+    const r = await fetch(Sync.url + '/functions/v1/dash-notif', { method: 'POST', headers: Sync.head(await Sync.token()), body: JSON.stringify({ endpoint: await this.save() }) });
+    if (!r.ok) throw new Error('l’envoi a échoué (' + r.status + ')');
+  },
+  async on() {
+    if (await Notification.requestPermission() !== 'granted') return false;
+    await this.test();
+    return true;
+  },
+  async off() {
+    const ep = disk('dashapp:push');
+    if (!ep) return;
+    await Sync.api('push_subs?endpoint=eq.' + encodeURIComponent(ep), { method: 'DELETE' });
+    disk('dashapp:push', null);
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+  },
+  // Une fois par ouverture : garde l'adresse de l'appareil et son fuseau horaire à jour.
+  keep() { if (this.kept || this.state() !== 'on') return; this.kept = true; this.save().catch(() => { this.kept = false; }); }
 };
 /* ---------- Temps réel : le serveur prévient dès qu'une fiche change ---------- */
 const Live = {
@@ -389,7 +426,7 @@ class Dash extends React.Component {
       Sync.keep(await Sync.auth('token?grant_type=password', { email, password: pw }));
       f.reset(); disk('dashapp:seen', null); Nut.clear();
       await Sync.run();
-      if (Sync.state === 'ok') this.setState({ sheet: false, msg: '' }); else this.setState({ msg: 'Connecté, mais la synchro a échoué : ' + Sync.err });
+      if (Sync.state === 'ok') this.setState({ sheet: Push.state() === 'off', msg: '' }); else this.setState({ msg: 'Connecté, mais la synchro a échoué : ' + Sync.err });
     } catch (x) {
       this.setState({ msg: /invalid login/i.test(x.message) ? 'E-mail ou mot de passe incorrect.' : navigator.onLine ? x.message : 'Pas de réseau, réessaie dans un instant.' });
     }
@@ -438,7 +475,7 @@ class Dash extends React.Component {
     const up = list.filter((e) => e.a == null || e.a + e.d >= m), shown = list.length > 4 ? (up.length >= 4 ? up : list.slice(-4)).slice(0, 4) : list, day = Nut.c.days[today] || { kcal: 0, p: 0, c: 0, f: 0, k: 0, sel: 0 };
     const st = { out: 'Se connecter', idle: '', ok: '', offline: 'Hors ligne', err: 'Synchro en pause' }[Sync.state];
     return h(React.Fragment, null,
-      h('header.hd', null, h('h1', null, now.getHours() >= 18 || now.getHours() < 5 ? 'Bonsoir Enzo' : 'Salut Enzo'), btn('.syn', () => this.openSheet(), { className: 'st-' + Sync.state, 'aria-label': st || 'Synchronisation' }, st, h('i')), h('span.clk', null, pad(now.getHours()) + ':' + pad(now.getMinutes()))),
+      h('header.hd', null, h('h1', null, now.getHours() >= 18 || now.getHours() < 5 ? 'Bonsoir Enzo' : 'Salut Enzo'), btn('.syn', () => this.openSheet(), { className: 'st-' + Sync.state, 'aria-label': st || 'Synchronisation et notifications' }, st || (Push.state() === 'off' && 'Notifs'), h('i')), h('span.clk', null, pad(now.getHours()) + ':' + pad(now.getMinutes()))),
       h('div.hm', null,
         h('section.pan.q1', null,
           btn('.qh', () => this.go('cal'), null, h('span.big', null, now.getDate()), h('span.qd', null, h('b', null, cap(fr(now, { weekday: 'long' }))), list.length ? list.length + (list.length > 1 ? ' choses prévues' : ' chose prévue') : 'Journée libre')),
@@ -552,14 +589,31 @@ class Dash extends React.Component {
           h('div.tds.scr', null, buys.map((b) => h('div.tdr', { key: b.id, 'data-f': 'b' + b.id, className: b.ok ? 'on' : '' }, btn('.tck', () => this.act(() => Store.put('dash:bu:' + b.id, { ...strip(b), ok: !b.ok, at: Date.now() })), { 'aria-pressed': !!b.ok }, h('span.ck', null, b.ok && ic(I.check)), h('span.tx', null, b.name)), b.ok && h('span.cm', null, 'Commandé'), btn('.del', () => this.act(() => Store.del('dash:bu:' + b.id), 'Achat supprimé'), { 'aria-label': 'Supprimer ' + b.name }, ic(I.x)))), !buys.length && h('p.none', null, 'Rien à acheter.')))));
   }
   openSheet() { const n = disk('ntsync:sess'); this.setState((s) => ({ sheet: true, msg: '', email: s.email || (n && n.email) || '' })); }
+  // Lance une action des notifications et dit ce qui s'est passé.
+  async push(f, wait, done) {
+    this.setState({ msg: wait });
+    try { const ok = await f(); this.setState({ msg: ok === false ? 'Tu n’as pas donné l’autorisation.' : done }); } catch (x) { this.setState({ msg: navigator.onLine ? 'Pas possible : ' + x.message : 'Pas de réseau, réessaie dans un instant.' }); }
+  }
+  notif() {
+    const st = Push.state(), p = Push.set(), put = (v) => { Store.put('dash:nf', { ...Push.set(), ...v }); this.setState((s) => ({ rev: s.rev + 1 })); };
+    return h('div.nf', null, h('h3', null, 'Notifications'),
+      st === 'on' ? [
+        h('div.nfr', { key: 'r' },
+          h('label', null, 'Avant un événement', h('select', { value: p.lead, onChange: (e) => put({ lead: +e.target.value }) }, [[10, '10 min avant'], [30, '30 min avant'], [60, '1 h avant'], [120, '2 h avant']].map(([v, t]) => h('option', { key: v, value: v }, t)))),
+          h('label', null, 'Récap du matin', h('input', { type: 'time', value: p.am, onChange: (e) => { if (e.target.value) put({ am: e.target.value }); } }))),
+        h('div.ac', { key: 'a' }, btn('.no', () => this.push(() => Push.test(), 'Envoi…', 'C’est envoyé, elle arrive dans quelques secondes.'), null, 'Tester'), btn('.no', () => this.push(() => Push.off(), 'Un instant…', 'Notifications coupées sur cet appareil.'), null, 'Désactiver'))
+      ] : h('p', null, { off: 'Un récap le matin et un rappel avant chaque événement, même quand l’app est fermée. À activer sur chaque appareil.', non: 'Elles sont bloquées pour cette app. Autorise-les dans les réglages de ' + (Push.ios ? 'l’iPhone, partie Notifications' : 'ton navigateur') + ', puis rouvre l’app.', icone: 'Sur iPhone, ouvre l’app depuis son icône sur l’écran d’accueil pour pouvoir les activer.', pas: 'Ce navigateur ne permet pas d’en recevoir.' }[st]),
+      st === 'off' && btn('.ok', () => this.push(() => Push.on(), 'Un instant…', 'C’est activé. Une première notification arrive.'), null, 'Activer les notifications'));
+  }
   sheet() {
     const s = this.state, se = Sync.sess(), last = disk('dashapp:last'), off = () => this.setState({ sheet: false });
     return h('div.ov', { onClick: (e) => { if (e.target === e.currentTarget) off(); } }, h('div.sht', { role: 'dialog', 'aria-modal': true, 'aria-label': 'Synchronisation' },
       h('h2', null, se ? 'Tu es connecté' : 'Connecte cet appareil'),
       h('p', null, se ? se.email + (last ? '. Dernière synchro ' + near(keyOf(new Date(last)), keyOf(s.now)).toLowerCase() + ' à ' + new Date(last).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '.' : '') : 'Utilise le compte de Suivi nutrition. À faire une seule fois par appareil, ensuite il reste connecté.'),
       !se && h('form', { onSubmit: (e) => this.login(e) }, h('label', null, 'E-mail', h('input', { type: 'email', name: 'email', autoComplete: 'username', required: true, defaultValue: s.email || (disk('ntsync:sess') || {}).email || '' })), h('label', null, 'Mot de passe', h('input', { type: 'password', name: 'password', autoComplete: 'current-password', required: true })), h('button.ok', { type: 'submit' }, 'Se connecter')),
+      se && this.notif(),
       h('p.msg', { role: 'status' }, s.msg),
-      h('div.ac', null, se && btn('.ok', async () => { this.setState({ msg: 'Synchro…' }); await Sync.run(); this.setState({ msg: Sync.state === 'ok' ? 'À jour.' : 'Pas possible : ' + Sync.err }); }, null, 'Synchroniser'), se && btn('.no', () => { disk('dashapp:sess', null); disk('dashapp:seen', null); Nut.clear(); Live.close(); Sync.set('out'); this.setState({ msg: 'Déconnecté. Tes listes restent sur cet appareil.' }); }, null, 'Se déconnecter'), btn('.no', off, null, se ? 'Fermer' : 'Plus tard'))));
+      h('div.ac', null, se && btn('.no', async () => { this.setState({ msg: 'Synchro…' }); await Sync.run(); this.setState({ msg: Sync.state === 'ok' ? 'À jour.' : 'Pas possible : ' + Sync.err }); }, null, 'Synchroniser'), se && btn('.no', async () => { await Push.off().catch(() => {}); disk('dashapp:sess', null); disk('dashapp:seen', null); Nut.clear(); Live.close(); Sync.set('out'); this.setState({ msg: 'Déconnecté. Tes listes restent sur cet appareil.' }); }, null, 'Se déconnecter'), btn('.no', off, null, se ? 'Fermer' : 'Plus tard'))));
   }
 }
 ReactDOM.createRoot(document.getElementById('app')).render(React.createElement(Dash));
